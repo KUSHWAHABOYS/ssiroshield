@@ -1,0 +1,17 @@
+{
+  "model_version": "2.0.0",
+  "runtime": "TensorFlow Lite / LiteRT FlatBuffer",
+  "message_classifier": {
+    "vocabulary_size": 881,
+    "test_samples": 27,
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "true_positives": 12,
+    "false_positives": 0,
+    "true_negatives": 15,
+    "false_negatives": 0,
+    "tflite_size_bytes": 117172
+  }
+}

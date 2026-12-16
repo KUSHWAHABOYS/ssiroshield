@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cyber Shield Outer -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,20 L30,30 L30,55 C30,73.5 40.2,90.6 54,95 C67.8,90.6 78,73.5 78,55 L78,30 Z" />
+    <!-- Cyber Shield Inner Core -->
+    <path
+        android:fillColor="#101726"
+        android:pathData="M54,26 L36,34 L36,54 C36,69 44,83 54,87 C64,83 72,69 72,54 L72,34 Z" />
+    <!-- Center AI Node -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M54,42 L62,50 L54,58 L46,50 Z" />
+</vector>
