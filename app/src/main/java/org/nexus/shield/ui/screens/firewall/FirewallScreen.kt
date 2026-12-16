@@ -164,6 +164,7 @@ fun FirewallScreen(
                             selectedFailMode = FirewallFailMode.FAIL_OPEN
                             FirewallRepository.failMode = FirewallFailMode.FAIL_OPEN
                         },
+                        colors = chipColors(),
                         label = { Text("Use backup", fontSize = 11.sp) }
                     )
                     FilterChip(
@@ -172,6 +173,7 @@ fun FirewallScreen(
                             selectedFailMode = FirewallFailMode.FAIL_CLOSED
                             FirewallRepository.failMode = FirewallFailMode.FAIL_CLOSED
                         },
+                        colors = chipColors(),
                         label = { Text("Stop", fontSize = 11.sp) }
                     )
                 }
@@ -319,3 +321,11 @@ private fun LogItemCard(entry: FirewallLogEntry) {
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun chipColors() = FilterChipDefaults.filterChipColors(
+    labelColor = TextSecondary,
+    selectedContainerColor = CyberCyan.copy(alpha = 0.2f),
+    selectedLabelColor = CyberCyan
+)

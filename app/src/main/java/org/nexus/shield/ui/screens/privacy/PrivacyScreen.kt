@@ -31,7 +31,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.net.Uri
 import android.os.Build
-import org.nexus.shield.ui.components.ThreatBadge
 import org.nexus.shield.ui.theme.*
 
 @Composable
@@ -165,7 +164,7 @@ private fun PrivacyItemCard(
     onClick: () -> Unit
 ) {
     CyberCard(
-        borderColor = when (item.riskTier) {
+        borderColor = if (item.grantedAppsCount == 0) CyberBorder else when (item.riskTier) {
             ThreatLevel.CRITICAL -> ThreatCritical.copy(alpha = 0.5f)
             ThreatLevel.HIGH -> ThreatHigh.copy(alpha = 0.5f)
             else -> CyberBorder
@@ -184,15 +183,13 @@ private fun PrivacyItemCard(
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "${item.grantedAppsCount} apps allowed",
-                        fontSize = 12.sp,
-                        color = if (item.grantedAppsCount > 0) CyberCyan else TextMuted,
-                        fontFamily = FontFamily.Monospace
-                    )
                 }
-                ThreatBadge(level = item.riskTier)
+                Text(
+                    text = if (item.grantedAppsCount == 1) "1 app" else "${item.grantedAppsCount} apps",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (item.grantedAppsCount == 0) ThreatSafe else CyberCyan
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

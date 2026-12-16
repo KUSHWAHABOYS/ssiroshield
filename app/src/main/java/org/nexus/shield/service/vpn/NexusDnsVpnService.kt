@@ -119,6 +119,8 @@ class NexusDnsVpnService : VpnService() {
         if (tunnel != null) return
 
         val fd = try {
+            // Also claims the VPN slot again after a restart or after another VPN was used
+            check(prepare(this) == null) { "VPN permission is missing" }
             val builder = Builder()
                 .setSession("Nexus Shield DNS Firewall")
                 .addAddress(TUNNEL_ADDRESS, 32)
@@ -236,7 +238,7 @@ class NexusDnsVpnService : VpnService() {
         }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        run {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
                 "DNS Firewall Protection",

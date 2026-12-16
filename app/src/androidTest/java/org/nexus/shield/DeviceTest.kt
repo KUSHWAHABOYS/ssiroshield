@@ -32,9 +32,9 @@ class DeviceTest {
 
     private fun tap(text: String) {
         val target = By.text(text)
-        repeat(6) {
+        repeat(6) { attempt ->
             val found = device.wait(Until.findObject(target), 2500)
-            if (found != null && found.visibleCenter.y < device.displayHeight * 0.93) { found.click(); return }
+            if (found != null && (attempt > 2 || found.visibleCenter.y < device.displayHeight * 0.85)) { found.click(); return }
             device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
         }
         shot("missing_$text".replace(Regex("[^A-Za-z_]"), "_"))
@@ -79,6 +79,7 @@ class DeviceTest {
             .putExtra(Intent.EXTRA_TEXT, "Aapka account band ho jayega 100% sure, turant KYC karein http://sbi-kyc.xyz/a%2Fb"))
         assertTrue("Shared text is checked", device.wait(Until.hasObject(By.text("Banking & KYC Fraud")), 8000))
         shot("09_shared")
+        open(); device.wait(Until.findObject(By.desc("History")), 5000).click(); shot("11_history")
     }
 
     /** The workflow grants VPN consent first. */
@@ -89,6 +90,7 @@ class DeviceTest {
         NexusDnsVpnService.start(context)
         val end = System.currentTimeMillis() + 15000
         while (!NexusDnsVpnService.isVpnRunning.value && System.currentTimeMillis() < end) Thread.sleep(200)
+        shot("12_vpn")
         assertTrue("Firewall starts", NexusDnsVpnService.isVpnRunning.value)
         Thread.sleep(2000)
         try {

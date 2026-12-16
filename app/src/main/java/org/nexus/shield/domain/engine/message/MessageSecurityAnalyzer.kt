@@ -149,10 +149,10 @@ class MessageSecurityAnalyzer(
         }
 
         val verdict = when (finalLevel) {
-            ThreatLevel.CRITICAL -> "CRITICAL FRAUD ALERT: High-probability cyber scam pattern detected. Do NOT click links, call the number, or send OTP/PIN."
-            ThreatLevel.HIGH -> "HIGH RISK MESSAGE: Multiple indicators of fraudulent impersonation or phishing."
-            ThreatLevel.WARNING -> "SUSPICIOUS MESSAGE: Contains urgency or unverified claims. Proceed with extreme caution."
-            ThreatLevel.SAFE -> "LOW RISK: No recognized fraudulent patterns or phishing links detected."
+            ThreatLevel.CRITICAL -> "This looks like a scam. Do not open the link, call the number or share any OTP or PIN."
+            ThreatLevel.HIGH -> "This is probably a scam. Check with the real company or person first."
+            ThreatLevel.WARNING -> "Be careful. Check who sent this before you do anything."
+            ThreatLevel.SAFE -> "No scam signs found."
             else -> "UNKNOWN"
         }
 

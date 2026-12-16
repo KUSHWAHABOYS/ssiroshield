@@ -10,7 +10,8 @@ adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee
 adb pull /sdcard/Android/data/$P/files/shots shots || true
 
 # The release build is shrunk, so start it too and look for a crash
-K=$HOME/.android/debug.keystore
+K=/tmp/test.jks
+keytool -genkeypair -keystore $K -storepass android -alias t -keyalg RSA -keysize 2048 -dname CN=test 2>/dev/null
 BT=$(ls -d $ANDROID_HOME/build-tools/34* | tail -1)
 $BT/zipalign -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/r.apk
 $BT/apksigner sign --ks $K --ks-pass pass:android /tmp/r.apk

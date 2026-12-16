@@ -314,11 +314,11 @@ class UrlSecurityAnalyzer(
         }
 
         val verdict = when (finalThreatLevel) {
-            ThreatLevel.CRITICAL -> "DANGEROUS: Severe phishing or spoofing indicators detected. Do NOT enter credentials or payment info."
-            ThreatLevel.HIGH -> "HIGH RISK: Strong indicators of credential harvesting or fraudulent impersonation."
-            ThreatLevel.WARNING -> "CAUTION: Suspicious characteristics detected (shortened URL or high-risk domain extension)."
-            ThreatLevel.SAFE -> "VERIFIED: Matches known official institutional domain structure."
-            ThreatLevel.UNKNOWN -> "UNVERIFIED: No immediate threat patterns matched, but caution is always advised for unknown links."
+            ThreatLevel.CRITICAL -> "Do not open this link. It looks like a fake site made to steal money or passwords."
+            ThreatLevel.HIGH -> "This link is probably fake. Do not enter any password, PIN or card details."
+            ThreatLevel.WARNING -> "Be careful. This link hides where it goes or uses an address type that scammers like."
+            ThreatLevel.SAFE -> "This is a known official address."
+            ThreatLevel.UNKNOWN -> "No warning signs found, but this site is not on the official list. Stay careful with passwords and payments."
             else -> "UNKNOWN"
         }
 

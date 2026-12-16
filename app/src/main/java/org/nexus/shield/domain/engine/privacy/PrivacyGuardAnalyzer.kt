@@ -42,25 +42,25 @@ class PrivacyGuardAnalyzer(private val context: Context) {
         return listOf(
             PrivacyAuditItem(
                 permissionName = "android.permission.BIND_ACCESSIBILITY_SERVICE",
-                friendlyName = "Accessibility Services",
+                friendlyName = "Accessibility control",
                 iconName = "accessibility",
                 riskTier = ThreatLevel.CRITICAL,
-                description = "Grants full visibility into screen content and ability to simulate taps without confirmation. Highly targeted by Android banking Trojans.",
+                description = "These apps can read your screen and tap for you. Turn this off for any app you do not fully trust.",
                 grantedAppsCount = accessibilityApps.size,
                 apps = accessibilityApps
             ),
             PrivacyAuditItem(
                 permissionName = "android.permission.READ_SMS",
-                friendlyName = "SMS & 2FA OTP Interception",
+                friendlyName = "SMS and OTP",
                 iconName = "sms",
                 riskTier = ThreatLevel.CRITICAL,
-                description = "Allows reading private messages and one-time verification passwords (OTPs) used for banking authentication.",
+                description = "These apps can read your SMS, including bank OTPs.",
                 grantedAppsCount = smsApps.size,
                 apps = smsApps
             ),
             PrivacyAuditItem(
                 permissionName = "android.permission.RECORD_AUDIO",
-                friendlyName = "Microphone Access",
+                friendlyName = "Microphone",
                 iconName = "mic",
                 riskTier = ThreatLevel.HIGH,
                 description = "Can record sound through the microphone.",
@@ -69,28 +69,28 @@ class PrivacyGuardAnalyzer(private val context: Context) {
             ),
             PrivacyAuditItem(
                 permissionName = "android.permission.CAMERA",
-                friendlyName = "Camera Access",
+                friendlyName = "Camera",
                 iconName = "camera",
                 riskTier = ThreatLevel.HIGH,
-                description = "Allows capturing photos or video streams from front and rear cameras.",
+                description = "Can take photos and video.",
                 grantedAppsCount = cameraApps.size,
                 apps = cameraApps
             ),
             PrivacyAuditItem(
                 permissionName = "android.permission.ACCESS_FINE_LOCATION",
-                friendlyName = "Precise GPS Location",
+                friendlyName = "Exact location",
                 iconName = "location",
                 riskTier = ThreatLevel.WARNING,
-                description = "Tracks physical coordinates and real-time movement history.",
+                description = "Can see exactly where you are.",
                 grantedAppsCount = locationApps.size,
                 apps = locationApps
             ),
             PrivacyAuditItem(
                 permissionName = "android.permission.READ_CONTACTS",
-                friendlyName = "Contact Address Book",
+                friendlyName = "Contacts",
                 iconName = "contacts",
                 riskTier = ThreatLevel.WARNING,
-                description = "Reads names, phone numbers, and emails of personal connections (often harvested by predatory loan apps for harassment).",
+                description = "Can read your contact list. Fake loan apps misuse this to threaten people.",
                 grantedAppsCount = contactsApps.size,
                 apps = contactsApps
             )
