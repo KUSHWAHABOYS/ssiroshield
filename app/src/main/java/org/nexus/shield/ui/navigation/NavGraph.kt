@@ -61,7 +61,7 @@ fun NexusNavGraph(
             )
         ) { backStackEntry ->
             LinkScannerScreen(
-                initialUrl = backStackEntry.arguments?.getString("url") // already decoded by Navigation,
+                initialUrl = backStackEntry.arguments?.getString("url"), // already decoded by Navigation
                 onBack = { navController.popBackStack() }
             )
         }
