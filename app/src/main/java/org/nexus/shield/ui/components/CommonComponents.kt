@@ -81,8 +81,8 @@ fun ThreatScoreBar(
     modifier: Modifier = Modifier
 ) {
     val progressColor = when {
-        score >= 75 -> ThreatCritical
-        score >= 45 -> ThreatHigh
+        score >= 70 -> ThreatCritical
+        score >= 40 -> ThreatHigh
         score >= 20 -> ThreatWarning
         else -> ThreatSafe
     }

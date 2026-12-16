@@ -5,6 +5,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set $P ACTIVATE_VPN allow
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+sleep 60 # let the new emulator settle
+adb shell input keyevent HOME
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee device.log
 adb pull /sdcard/Android/data/$P/files/shots shots || true
