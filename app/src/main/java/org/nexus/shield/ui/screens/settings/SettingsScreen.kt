@@ -154,7 +154,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Quad9 (9.9.9.9)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Recommended. Blocks new harmful sites", fontSize = 11.sp, color = TextMuted)
+                        Text("Blocks harmful sites too", fontSize = 11.sp, color = TextMuted)
                     }
                     RadioButton(
                         selected = selectedDns == "9.9.9.9",
@@ -173,7 +173,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Cloudflare Security (1.1.1.2)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Fast, and blocks harmful sites too", fontSize = 11.sp, color = TextMuted)
+                        Text("Recommended. Blocked the most fake sites in our test", fontSize = 11.sp, color = TextMuted)
                     }
                     RadioButton(
                         selected = selectedDns == "1.1.1.2",

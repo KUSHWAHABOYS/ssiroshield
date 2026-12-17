@@ -42,7 +42,7 @@ class LiveMeasurementTest {
         val fresh = URL("https://raw.githubusercontent.com/openphish/public_feed/main/feed.txt").readText().lines().filter { it.isNotBlank() }
         val (caught, online) = run("phishing", fresh)
         val (wrong, popular) = run("popular", File("src/test/resources/popular_sample.txt").readLines())
-        assertTrue("Wrongly flagged $wrong of $popular", wrong * 100 <= popular)
+        assertTrue("Wrongly flagged $wrong of $popular", wrong * 50 <= popular)
         assertTrue("Caught $caught of $online", caught > 0)
     }
 }

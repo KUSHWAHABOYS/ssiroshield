@@ -104,12 +104,12 @@ class DeviceTest {
                 InetAddress.getByName("www.example.org")
                 fail("Blocked site was found")
             } catch (expected: UnknownHostException) { }
-            // An ad server, and the public test site that Quad9 blocks
-            for (host in listOf("ad.doubleclick.net", "isitblocked.org")) try {
+            // An ad server, and the public test site that Cloudflare Security blocks
+            for (host in listOf("ad.doubleclick.net", "phishing.testcategory.com")) try {
                 InetAddress.getByName(host)
                 fail("$host was not blocked")
             } catch (expected: UnknownHostException) { }
-            assertTrue(FirewallRepository.logs.value.toString(), FirewallRepository.logs.value.any { it.queriedDomain == "isitblocked.org" && "Quad9" in it.reason })
+            assertTrue(FirewallRepository.logs.value.toString(), FirewallRepository.logs.value.any { it.isBlocked && it.queriedDomain == "phishing.testcategory.com" && "Cloudflare" in it.reason })
             assertTrue(FirewallRepository.logs.value.any { it.isBlocked && it.queriedDomain == "www.example.org" })
             assertTrue(FirewallRepository.logs.value.any { !it.isBlocked && it.queriedDomain == "example.com" })
         } finally {

@@ -19,6 +19,7 @@ Android app (8.0+) that warns about scam messages, fake links and risky apps in 
 | Genuine bank notices (templates) | 0% |
 
 Scam groups were split so that copies of one scam are never in both training and testing. Scam reports: Smishing-Dataset-IMC25 (CC-BY 4.0).
+On 17 December 2026 the link scanner flagged 275 of 297 working links from that day's OpenPhish feed, and 7 of 500 popular sites. Cloudflare may use the same feed, so expect less on links nobody has reported yet.
 `LiveMeasurementTest` measures the link scanner on that day's phishing links in every build.
 
 ## Limits

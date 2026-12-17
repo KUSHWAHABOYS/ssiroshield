@@ -32,7 +32,7 @@ object FirewallRepository {
         }
 
     @Volatile
-    var upstreamDnsServer: String = "9.9.9.9"
+    var upstreamDnsServer: String = SafeDns.CLOUDFLARE.ip
         set(value) {
             field = value
             prefs?.edit()?.putString("dns", value)?.apply()
@@ -51,7 +51,7 @@ object FirewallRepository {
         _blocklist.value = p.getStringSet("block", emptySet())!!.toSet()
         _allowlist.value = p.getStringSet("allow", emptySet())!!.toSet()
         blockAds = p.getBoolean("block_ads", true)
-        upstreamDnsServer = p.getString("dns", null).takeIf { ip -> SafeDns.FILTERING.any { it.ip == ip } } ?: SafeDns.QUAD9.ip
+        upstreamDnsServer = p.getString("dns", null).takeIf { ip -> SafeDns.FILTERING.any { it.ip == ip } } ?: SafeDns.CLOUDFLARE.ip
         keepOn = p.getBoolean("keep_on", false)
         prefs = p
     }
