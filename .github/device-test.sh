@@ -27,10 +27,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 want "firewall returns by itself after an update" "ip addr" "10.111.222.1"
 sleep 5
 adb shell "cmd notification post -S bigtext -t VM-SBIBNK t1 'Dear customer your SBI account will be blocked today. Update KYC now http://sbi-kyc-update.xyz'"
-want "scam message alert" "dumpsys notification --noredact" "Fraud alert"
+want "scam message alert" "dumpsys notification --noredact" "android.title=.*Fraud alert"
 adb shell "cmd notification post -S bigtext -t Maa t2 'Beta ghar kab aa rahe ho, khana bana diya hai'"
 adb install -r testbait/build/outputs/apk/debug/testbait-debug.apk
-want "new dangerous app alert" "dumpsys notification --noredact" "Dangerous app"
+want "new dangerous app alert" "dumpsys notification --noredact" "android.title=.*Dangerous app"
 adb shell dumpsys notification --noredact | grep -E "android.(title|text)=.*(alert|app|सावधान|SBI)" | sort -u | head | tee -a device.log
 ALERTS=$(adb shell dumpsys notification --noredact | grep -c "android.title=.*Fraud alert"); echo "fraud alerts shown: $ALERTS" | tee -a device.log
 adb shell cmd statusbar expand-notifications; sleep 3; adb exec-out screencap -p > shots/13_alerts.png; adb shell cmd statusbar collapse
