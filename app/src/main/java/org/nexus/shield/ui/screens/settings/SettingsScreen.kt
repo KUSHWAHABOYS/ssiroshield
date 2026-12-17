@@ -39,6 +39,7 @@ fun SettingsScreen(
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     var status by remember { mutableStateOf<FeedStatus?>(null) }
+    var malwareCount by remember { mutableStateOf<Int?>(null) }
     var aiReady by remember { mutableStateOf<Boolean?>(null) }
     var isUpdating by remember { mutableStateOf(false) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
@@ -46,6 +47,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             status = Protection.threats.getFeedStatus()
+            malwareCount = Protection.malware.size
             aiReady = Protection.ai.isReady
         }
     }
@@ -80,7 +82,7 @@ fun SettingsScreen(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Phishing list and DNS server",
+                    text = "Threat lists and DNS server",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -92,7 +94,7 @@ fun SettingsScreen(
         // Threat Intel Feed Card
         CyberCard {
             Text(
-                text = "PHISHING LIST",
+                text = "THREAT LISTS",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextSecondary,
@@ -100,6 +102,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             InfoRow("Phishing sites in list", status?.let { "%,d".format(it.domainCount) } ?: "…")
+            InfoRow("Malware and spyware records", malwareCount?.let { "%,d".format(it) } ?: "…")
             InfoRow("List date", status?.let { dateFormat.format(Date(it.updatedAt)) } ?: "…", status?.isStale == true)
             InfoRow("AI model", when (aiReady) { true -> "Working"; false -> "Not available"; null -> "…" }, aiReady == false)
 
@@ -109,8 +112,8 @@ fun SettingsScreen(
                     isUpdating = true
                     updateMessage = null
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) { runCatching { Protection.threats.update() } }
-                        result.onSuccess { status = it; updateMessage = "Updated" }
+                        val result = withContext(Dispatchers.IO) { runCatching { Protection.malware.update(); Protection.threats.update() } }
+                        result.onSuccess { status = it; malwareCount = Protection.malware.size; updateMessage = "Updated" }
                             .onFailure { updateMessage = "Could not update. Check your internet. The old list is still in use." }
                         isUpdating = false
                     }
@@ -122,11 +125,11 @@ fun SettingsScreen(
             ) {
                 Icon(Icons.Default.Sync, contentDescription = null, tint = CyberCyan)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isUpdating) "Updating…" else "Update list (11 MB)", fontSize = 13.sp, color = TextPrimary)
+                Text(if (isUpdating) "Updating…" else "Update lists (11 MB)", fontSize = 13.sp, color = TextPrimary)
             }
             updateMessage?.let { Text(it, fontSize = 12.sp, color = TextSecondary) }
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Source: Phishing.Database (MIT licence)", fontSize = 11.sp, color = TextSecondary)
+            Text("Sources: Phishing.Database (MIT), ESET malware-ioc (BSD), Echap stalkerware-indicators (CC-BY 4.0). Refreshed weekly on Wi-Fi.", fontSize = 11.sp, color = TextSecondary)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -199,7 +202,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "• No app can catch every fraud. If money is involved, check with your bank first.\n" +
-                        "• The APK check looks at permissions. A clean result does not prove an app is safe.\n" +
+                        "• No app can detect all malware. New malware may not be on any list yet, so keep Google Play Protect on and do not install APK files sent in messages.\n" +
                         "• Messages are checked on this phone and never uploaded.",
                 fontSize = 11.sp,
                 color = TextMuted,

@@ -5,9 +5,15 @@ import org.junit.Test
 import org.nexus.shield.core.model.ThreatLevel
 import org.nexus.shield.core.util.SecurityUtils
 import org.nexus.shield.data.threat.DomainHashes
+import org.nexus.shield.data.threat.MalwareDatabase
+import org.nexus.shield.domain.engine.apk.ApkFindings
+import org.nexus.shield.domain.engine.apk.ApkInspector
 import org.nexus.shield.domain.engine.apk.AppFacts
 import org.nexus.shield.domain.engine.apk.AppRiskRules
 import org.nexus.shield.domain.engine.firewall.DnsPacket
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class CoreRulesTest {
 
@@ -72,16 +78,59 @@ class CoreRulesTest {
         assertFalse("good.com" in copy)
     }
 
-    private fun app(sideloaded: Boolean, vararg permissions: String, accessibilityOn: Boolean = false) = AppRiskRules.score(
-        AppFacts(false, sideloaded, null, permissions.map { "android.permission.$it" }.toSet(), accessibilityOn, accessibilityOn, false)
-    ).first
+    private fun level(facts: AppFacts) = AppRiskRules.score(facts).first
+    private fun perms(vararg names: String) = names.map { "android.permission.$it" }.toSet()
 
     @Test
-    fun appRisk() {
-        val sms = arrayOf("READ_SMS", "INTERNET", "SYSTEM_ALERT_WINDOW", "REQUEST_INSTALL_PACKAGES")
-        assertEquals("WhatsApp from Play", ThreatLevel.SAFE, app(false, *sms))
-        assertEquals("OTP stealer APK", ThreatLevel.HIGH, app(true, "READ_SMS", "INTERNET"))
-        assertEquals("Remote control APK", ThreatLevel.CRITICAL, app(true, accessibilityOn = true))
-        assertEquals("Plain sideloaded app", ThreatLevel.WARNING, app(true, "INTERNET"))
+    fun ordinaryAppsAreNotCalledDangerous() {
+        val messenger = perms("READ_SMS", "INTERNET", "SYSTEM_ALERT_WINDOW", "REQUEST_INSTALL_PACKAGES", "CALL_PHONE")
+        assertEquals("WhatsApp from Play", ThreatLevel.SAFE, level(AppFacts(isSideloaded = false, permissions = messenger)))
+        assertEquals("Real bank app", ThreatLevel.SAFE, level(AppFacts(label = "YONO SBI", isSideloaded = false, permissions = messenger)))
+        assertEquals("Own app as a file", ThreatLevel.WARNING, level(AppFacts(label = "SSIRO Notes", isSideloaded = true, hasIcon = true, permissions = perms("INTERNET"))))
+        assertEquals("Databank is not Bank", ThreatLevel.WARNING, level(AppFacts(label = "Databank Reader", isSideloaded = true, hasIcon = true)))
+    }
+
+    @Test
+    fun fraudAppsAreCaught() {
+        assertEquals("Fake RTO app that reads SMS", ThreatLevel.CRITICAL,
+            level(AppFacts(label = "RTO E-Challan", isSideloaded = true, permissions = perms("READ_SMS", "INTERNET"))))
+        assertEquals("Fake bank app", ThreatLevel.HIGH, level(AppFacts(label = "SBI Rewardz", isSideloaded = true)))
+        assertEquals("Remote control", ThreatLevel.CRITICAL, level(AppFacts(isSideloaded = true, accessibilityOn = true)))
+        assertEquals("Known file", ThreatLevel.CRITICAL, level(AppFacts(isSideloaded = true, knownMalware = "X")))
+        assertEquals("Spyware copied from old phone", ThreatLevel.HIGH, level(AppFacts(isSideloaded = false, knownSpyware = "X")))
+        assertEquals("OTP thief using Telegram", ThreatLevel.CRITICAL,
+            level(AppFacts(isSideloaded = true, permissions = perms("RECEIVE_SMS"), findings = ApkFindings(sendsToTelegramBot = true))))
+    }
+
+    @Test
+    fun apkContentsAreInspected() {
+        fun apk(vararg entries: Pair<String, String>): File = File.createTempFile("test", ".apk").apply {
+            deleteOnExit()
+            ZipOutputStream(outputStream()).use { zip ->
+                for ((name, body) in entries) { zip.putNextEntry(ZipEntry(name)); zip.write(body.toByteArray()); zip.closeEntry() }
+            }
+        }
+        val filler = "x".repeat(200_000)
+        val clean = ApkInspector.inspect(apk("classes.dex" to "dex\n$filler", "res/a.png" to "png"))
+        assertFalse(clean.sendsToTelegramBot || clean.forwardsCalls || clean.isTampered)
+        assertNull(clean.hiddenApp)
+        assertEquals(64, clean.sha256.length)
+
+        val bad = ApkInspector.inspect(apk("classes.dex" to "dex\n", "classes2.dex" to "$filler https://api.telegram.org/bot12:ab **21*", "assets/data.bin" to "dex\n035"))
+        assertTrue(bad.sendsToTelegramBot)
+        assertTrue(bad.forwardsCalls)
+        assertEquals("assets/data.bin", bad.hiddenApp)
+
+        val broken = File.createTempFile("broken", ".apk").apply { writeText("PK not a zip"); deleteOnExit() }
+        assertTrue(ApkInspector.inspect(broken).isTampered)
+    }
+
+    @Test
+    fun shippedMalwareListIsUsable() {
+        val list = MalwareDatabase.parse(File("src/main/assets/malware.tsv").readLines().asSequence())
+        assertTrue("${list.size}", list.size > 3000)
+        assertTrue(list.keys.all { it.matches(Regex("h:([0-9a-f]{40}|[0-9a-f]{64})|c:[0-9a-f]{40}|p:.+")) })
+        // The fingerprint of an empty file must never count as malware
+        assertFalse("h:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" in list)
     }
 }

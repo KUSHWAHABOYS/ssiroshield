@@ -12,8 +12,29 @@ sleep 60 # let the new emulator settle
 adb shell input keyevent HOME
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 adb logcat -c
-adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee device.log
+adb shell am instrument -w -e class org.nexus.shield.DeviceTest $P.test/androidx.test.runner.AndroidJUnitRunner | tee device.log
 adb pull /sdcard/Android/data/$P/files/shots shots || true
+
+# Background protection, checked from outside the app
+FAILED=0
+want() { # name, command that prints something, pattern
+  for i in $(seq 1 15); do adb shell "$2" | grep -qE "$3" && { echo "PASS $1" | tee -a device.log; return; }; sleep 2; done
+  echo "FAIL $1" | tee -a device.log; FAILED=1
+}
+adb shell cmd notification allow_listener $P/org.nexus.shield.service.notification.NotificationScamListener
+adb shell am instrument -w -e class org.nexus.shield.BackgroundSetup $P.test/androidx.test.runner.AndroidJUnitRunner | tee -a device.log
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+want "firewall returns by itself after an update" "ip addr" "10.111.222.1"
+sleep 5
+adb shell "cmd notification post -S bigtext -t VM-SBIBNK t1 'Dear customer your SBI account will be blocked today. Update KYC now http://sbi-kyc-update.xyz'"
+want "scam message alert" "dumpsys notification --noredact" "Fraud alert"
+adb shell "cmd notification post -S bigtext -t Maa t2 'Beta ghar kab aa rahe ho, khana bana diya hai'"
+adb install -r testbait/build/outputs/apk/debug/testbait-debug.apk
+want "new dangerous app alert" "dumpsys notification --noredact" "Dangerous app"
+adb shell dumpsys notification --noredact | grep -E "android.(title|text)=.*(alert|app|सावधान|SBI)" | sort -u | head | tee -a device.log
+ALERTS=$(adb shell dumpsys notification --noredact | grep -c "android.title=.*Fraud alert"); echo "fraud alerts shown: $ALERTS" | tee -a device.log
+adb shell cmd statusbar expand-notifications; sleep 3; adb exec-out screencap -p > shots/13_alerts.png; adb shell cmd statusbar collapse
+adb shell am start -W -n $P/org.nexus.shield.MainActivity --es open_app org.nexus.testbait; sleep 8; adb exec-out screencap -p > shots/14_bait.png
 
 # The release build is shrunk, so start it too and look for a crash
 K=/tmp/test.jks
@@ -27,4 +48,4 @@ sleep 8
 mkdir -p shots; adb exec-out screencap -p > shots/10_release.png
 echo "release pid: $(adb shell pidof org.nexus.shield)" | tee -a device.log
 adb logcat -d -s NexusShield AndroidRuntime:E | tee -a device.log
-grep -q "^OK (" device.log && adb shell pidof org.nexus.shield
+[ $FAILED = 0 ] && ! grep -q "^FAILURES" device.log && grep -q "^OK (3" device.log && adb shell pidof org.nexus.shield

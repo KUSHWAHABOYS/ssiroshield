@@ -1,0 +1,22 @@
+name: Refresh malware list
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 https://github.com/eset/malware-ioc /tmp/eset
+          git clone -q --depth 1 https://github.com/AssoEchap/stalkerware-indicators /tmp/stalk
+          pip install -q pyyaml
+          python scripts/build_malware_list.py /tmp/eset /tmp/stalk app/src/main/assets/malware.tsv
+          test "$(wc -l < app/src/main/assets/malware.tsv)" -gt 3000
+          git add app/src/main/assets/malware.tsv
+          git diff --cached --quiet && exit 0
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Refresh malware list"
+          git push -q

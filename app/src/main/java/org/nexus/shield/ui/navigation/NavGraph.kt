@@ -82,8 +82,19 @@ fun NexusNavGraph(
             )
         }
 
-        composable(Destinations.APK_SCAN) {
+        composable(
+            route = "${Destinations.APK_SCAN}?app={app}&file={file}",
+            arguments = listOf("app", "file").map {
+                navArgument(it) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            }
+        ) { backStackEntry ->
             ApkScannerScreen(
+                initialPackage = backStackEntry.arguments?.getString("app"),
+                initialFile = backStackEntry.arguments?.getString("file"),
                 onBack = { navController.popBackStack() }
             )
         }

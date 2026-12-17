@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
 import androidx.navigation.compose.rememberNavController
 import org.nexus.shield.core.util.SecurityUtils
 import org.nexus.shield.ui.navigation.Destinations
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_HISTORY = "open_history"
+        const val EXTRA_OPEN_APP = "open_app"
+        private const val APK_TYPE = "application/vnd.android.package-archive"
         private const val MAX_SHARED_TEXT = 5000
     }
 
@@ -59,6 +62,16 @@ class MainActivity : ComponentActivity() {
 
     private fun routeFor(intent: Intent?): String? {
         if (intent?.getBooleanExtra(EXTRA_OPEN_HISTORY, false) == true) return Destinations.HISTORY
+        intent?.getStringExtra(EXTRA_OPEN_APP)?.let { return "${Destinations.APK_SCAN}?app=${Uri.encode(it)}" }
+        // An APK shared from WhatsApp, or opened with this app
+        val apk = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (intent.type == APK_TYPE || intent.type == "application/octet-stream")
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+            else -> null
+        }
+        // Only content links: a file path from another app could point into this app's own data
+        if (apk?.scheme == "content") return "${Destinations.APK_SCAN}?file=${Uri.encode(apk.toString())}"
         if (intent?.action != Intent.ACTION_SEND || intent.type != "text/plain") return null
         val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.take(MAX_SHARED_TEXT)
         if (text.isNullOrEmpty()) return null

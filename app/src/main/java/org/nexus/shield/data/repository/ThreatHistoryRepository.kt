@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import org.nexus.shield.core.model.ApkSecurityReport
 import org.nexus.shield.core.model.MessageAnalysisReport
 import org.nexus.shield.core.model.ScanResult
 import org.nexus.shield.core.model.ThreatCategory
@@ -65,6 +66,23 @@ object ThreatHistoryRepository {
                 indicators = emptyList(),
                 recommendation = "",
                 rawTarget = SecurityUtils.sanitizeSensitiveData(report.rawText).take(300)
+            )
+        )
+    }
+
+    fun recordApp(report: ApkSecurityReport) {
+        ProtectionStats.onScanned(true)
+        addScan(
+            ScanResult(
+                id = UUID.randomUUID().toString(),
+                category = ThreatCategory.MALICIOUS_APK,
+                threatLevel = report.threatLevel,
+                title = "App • ${report.appName}",
+                summary = report.indicators.filter { it.level.severityOrder >= 3 }.joinToString(", ") { it.title },
+                riskScore = report.riskScore,
+                indicators = emptyList(),
+                recommendation = "",
+                rawTarget = report.packageName
             )
         )
     }

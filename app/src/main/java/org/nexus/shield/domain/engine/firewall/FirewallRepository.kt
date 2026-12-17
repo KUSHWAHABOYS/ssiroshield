@@ -43,6 +43,14 @@ object FirewallRepository {
             prefs?.edit()?.putString("dns", value)?.apply()
         }
 
+    /** The user turned the firewall on, so it should come back after a restart. */
+    @Volatile
+    var keepOn: Boolean = false
+        set(value) {
+            field = value
+            prefs?.edit()?.putBoolean("keep_on", value)?.apply()
+        }
+
     fun init(context: Context) {
         val p = context.getSharedPreferences("firewall", Context.MODE_PRIVATE)
         _blocklist.value = p.getStringSet("block", emptySet())!!.toSet()
@@ -50,6 +58,7 @@ object FirewallRepository {
         failMode = if (p.getString("fail_mode", "") == FirewallFailMode.FAIL_CLOSED.name)
             FirewallFailMode.FAIL_CLOSED else FirewallFailMode.FAIL_OPEN
         upstreamDnsServer = p.getString("dns", "9.9.9.9") ?: "9.9.9.9"
+        keepOn = p.getBoolean("keep_on", false)
         prefs = p
     }
 

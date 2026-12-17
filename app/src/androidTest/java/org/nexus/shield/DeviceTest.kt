@@ -52,6 +52,8 @@ class DeviceTest {
         assertTrue(Protection.ai.scoreMessage("आज रात बिजली काट दी जाएगी, तुरंत कॉल करें")!! > 0.85f)
         assertTrue(Protection.ai.scoreMessage("कल की क्लास में सिंधु घाटी पढ़ेंगे")!! < 0.5f)
         assertTrue(Protection.threats.getFeedStatus().domainCount > 300_000)
+        assertTrue(Protection.malware.size > 3000)
+        assertNotNull(Protection.malware.byPackage("com.thetruth"))
         assertFalse(Protection.threats.isMalicious("docs.google.com"))
         // The same samples as the unit test, now with Android's own regex engine
         for (line in InstrumentationRegistry.getInstrumentation().context.assets.open("messages.tsv").bufferedReader().readLines()) {

@@ -98,6 +98,7 @@ class NexusDnsVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            FirewallRepository.keepOn = false
             stopVpn()
             return START_NOT_STICKY
         }
@@ -144,6 +145,7 @@ class NexusDnsVpnService : VpnService() {
         val t = Tunnel(fd)
         tunnel = t
         _isVpnRunning.value = true
+        FirewallRepository.keepOn = true
         Thread({ readLoop(t) }, "NexusDnsFirewall").start()
     }
 
@@ -156,7 +158,10 @@ class NexusDnsVpnService : VpnService() {
     }
 
     /** Called when the user turns the VPN off in system settings or starts another VPN. */
-    override fun onRevoke() = stopVpn()
+    override fun onRevoke() {
+        FirewallRepository.keepOn = false
+        stopVpn()
+    }
 
     private fun readLoop(t: Tunnel) {
         val buffer = ByteArray(32767)

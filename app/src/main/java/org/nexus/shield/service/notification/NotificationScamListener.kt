@@ -8,6 +8,7 @@ import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import org.nexus.shield.BuildConfig
 import org.nexus.shield.MainActivity
 import org.nexus.shield.R
 import org.nexus.shield.core.Protection
@@ -48,7 +49,8 @@ class NotificationScamListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val pkg = sbn?.packageName ?: return
         if (pkg == packageName) return
-        if (pkg !in MESSAGE_APPS && !pkg.contains("sms") && !pkg.contains("messaging")) return
+        val isTest = BuildConfig.DEBUG && pkg == "com.android.shell" // lets the device test post a message
+        if (!isTest && pkg !in MESSAGE_APPS && !pkg.contains("sms") && !pkg.contains("messaging")) return
         val notification = sbn.notification ?: return
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
 

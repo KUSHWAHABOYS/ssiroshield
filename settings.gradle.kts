@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NexusShieldAI"
 include(":app")
+include(":testbait")

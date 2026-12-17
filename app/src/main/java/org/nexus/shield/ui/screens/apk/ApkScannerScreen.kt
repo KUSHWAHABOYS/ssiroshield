@@ -32,6 +32,10 @@ import kotlinx.coroutines.withContext
 import org.nexus.shield.core.model.ApkSecurityReport
 import org.nexus.shield.core.model.ThreatLevel
 import org.nexus.shield.domain.engine.apk.ApkSecurityAnalyzer
+import org.nexus.shield.domain.engine.apk.isThreat
+import org.nexus.shield.data.repository.ThreatHistoryRepository
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.nexus.shield.ui.components.CyberCard
 import org.nexus.shield.ui.components.open
 import org.nexus.shield.ui.components.ThreatBadge
@@ -41,6 +45,8 @@ import org.nexus.shield.ui.theme.*
 
 @Composable
 fun ApkScannerScreen(
+    initialPackage: String? = null,
+    initialFile: String? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -49,28 +55,45 @@ fun ApkScannerScreen(
 
     var isScanning by remember { mutableStateOf(true) }
     var appReports by remember { mutableStateOf<List<ApkSecurityReport>>(emptyList()) }
-    var selectedPackage by remember { mutableStateOf<String?>(null) }
+    var selectedPackage by remember { mutableStateOf(initialPackage) }
+    var isCheckingFile by remember { mutableStateOf(false) }
+    var fileHandled by rememberSaveable { mutableStateOf(false) }
     var filterRiskyOnly by remember { mutableStateOf(false) }
     var fileReport by remember { mutableStateOf<ApkSecurityReport?>(null) }
 
     fun runScan() {
-        isScanning = true
+        isScanning = appReports.isEmpty()
         scope.launch {
             appReports = withContext(Dispatchers.IO) { analyzer.scanInstalledApps() }
             isScanning = false
         }
     }
 
-    val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+    fun checkFile(uri: Uri) {
+        isCheckingFile = true
+        scope.launch {
             val report = withContext(Dispatchers.IO) { analyzer.scanApkFile(uri) }
+            isCheckingFile = false
+            if (report?.isThreat == true) ThreatHistoryRepository.recordApp(report)
             if (report == null) Toast.makeText(context, "This is not a readable APK file", Toast.LENGTH_LONG).show()
             fileReport = report
         }
     }
 
-    LaunchedEffect(Unit) {
+    val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) checkFile(uri)
+    }
+
+    // Also after coming back from the uninstall or settings screen
+    LifecycleResumeEffect(Unit) {
         runScan()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(initialFile) {
+        if (initialFile != null && !fileHandled) {
+            fileHandled = true
+            checkFile(Uri.parse(initialFile))
+        }
     }
 
     val displayedApps = if (filterRiskyOnly) {
@@ -105,7 +128,7 @@ fun ApkScannerScreen(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Finds apps that could steal your OTPs",
+                    text = "Finds malware, spyware and fake bank apps",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -182,6 +205,7 @@ fun ApkScannerScreen(
                 )
             }
             Button(
+                enabled = !isCheckingFile,
                 onClick = { pickApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
@@ -189,7 +213,16 @@ fun ApkScannerScreen(
             ) {
                 Icon(Icons.Default.FileOpen, contentDescription = null, tint = CyberBackground)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Check an APK file", color = CyberBackground, fontWeight = FontWeight.Bold)
+                Text(if (isCheckingFile) "Checking…" else "Check an APK file", color = CyberBackground, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = { context.open(Intent("com.google.android.gms.settings.VERIFY_APPS_SETTINGS")) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = CyberCyan)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Google Play Protect", color = CyberCyan)
             }
         }
 
@@ -224,6 +257,9 @@ fun ApkScannerScreen(
                                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                                     .setData(Uri.fromParts("package", app.packageName, null))
                             )
+                        },
+                        onUninstall = {
+                            context.open(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", app.packageName, null)))
                         }
                     )
                 }
@@ -246,9 +282,10 @@ fun ApkScannerScreen(
                     ThreatScoreBar(score = report.riskScore)
                     report.indicators.forEach { ThreatIndicatorCard(indicator = it) }
                     Text(
-                        "This checks what the app can do, not its code. Install only if you trust who sent it.",
+                        "A low score does not prove an app is safe. For a second opinion from about 70 antivirus engines, use VirusTotal.",
                         fontSize = 12.sp, color = TextSecondary
                     )
+                    VirusTotalButton(report.sha256Fingerprint)
                 }
             },
             containerColor = CyberSurface
@@ -260,9 +297,10 @@ fun ApkScannerScreen(
 private fun AppReportItem(
     report: ApkSecurityReport,
     isSelected: Boolean,
-    fingerprint: (String) -> String,
+    fingerprint: (String) -> String?,
     onClick: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onUninstall: () -> Unit
 ) {
     CyberCard(
         borderColor = when (report.threatLevel) {
@@ -321,7 +359,7 @@ private fun AppReportItem(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 ThreatScoreBar(score = report.riskScore)
-                val hash by produceState("…", report.packageName) {
+                val hash by produceState<String?>("…", report.packageName) {
                     value = withContext(Dispatchers.IO) { fingerprint(report.packageName) }
                 }
 
@@ -334,7 +372,7 @@ private fun AppReportItem(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = hash,
+                    text = hash ?: "Not available",
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     color = CyberCyan
@@ -357,22 +395,44 @@ private fun AppReportItem(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onOpenSettings,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberSurfaceVariant),
-                    shape = RoundedCornerShape(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = CyberCyan)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Permissions / Uninstall",
-                        fontSize = 11.sp,
-                        color = TextPrimary,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    if (!report.isSystemApp) Button(
+                        onClick = onUninstall,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (report.isThreat) ThreatCritical else CyberSurfaceVariant
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = TextPrimary)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Uninstall", fontSize = 13.sp, color = TextPrimary)
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Permissions", tint = CyberCyan)
+                    }
                 }
+                hash?.takeIf { it.length == 64 }?.let { VirusTotalButton(it) }
             }
         }
+    }
+}
+
+/** Opens the public report for this file's fingerprint. The file itself is not uploaded. */
+@Composable
+private fun VirusTotalButton(sha256: String) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = { context.open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.virustotal.com/gui/file/$sha256"))) },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Icon(Icons.Default.TravelExplore, contentDescription = null, tint = CyberCyan)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("VirusTotal", fontSize = 13.sp, color = CyberCyan)
     }
 }
