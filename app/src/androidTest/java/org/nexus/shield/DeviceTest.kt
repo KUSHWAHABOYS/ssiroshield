@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.*
@@ -33,8 +34,12 @@ class DeviceTest {
     private fun tap(text: String) {
         val target = By.text(text)
         repeat(6) { attempt ->
-            val found = device.wait(Until.findObject(target), 2500)
-            if (found != null && (attempt > 2 || found.visibleCenter.y < device.displayHeight * 0.85)) { found.click(); return }
+            try {
+                val found = device.wait(Until.findObject(target), 2500)
+                if (found != null && (attempt > 2 || found.visibleCenter.y < device.displayHeight * 0.85)) { found.click(); return }
+            } catch (redrawn: StaleObjectException) {
+                return@repeat // the screen refreshed in between, so look again
+            }
             device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
         }
         shot("missing_$text".replace(Regex("[^A-Za-z_]"), "_"))

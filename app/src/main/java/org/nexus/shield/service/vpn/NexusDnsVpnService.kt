@@ -195,10 +195,11 @@ class NexusDnsVpnService : VpnService() {
         if (answer.blockedBy != null) {
             FirewallRepository.addLog(domain, true, "Harmful site (${answer.blockedBy})")
             ProtectionStats.onDomainBlocked()
+            t.send(DnsPacket.nxDomain(query))
         } else {
             FirewallRepository.addLog(domain, false, "Allowed")
+            t.send(DnsPacket.reply(query, answer.dns))
         }
-        t.send(DnsPacket.reply(query, answer.dns))
     }
 
     private fun createNotificationChannel() {
