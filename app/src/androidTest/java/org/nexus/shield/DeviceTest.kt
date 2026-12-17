@@ -36,6 +36,8 @@ class DeviceTest {
         repeat(12) { attempt ->
             device.waitForIdle()
             Thread.sleep(500)
+            // Compose updates can leave an old copy of the screen in this cache
+            InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
             // Find again each time: a refreshed screen makes an earlier find useless
             val spot = try { device.findObject(target)?.visibleCenter } catch (redrawn: StaleObjectException) { null }
             if (spot != null && (attempt > 5 || spot.y < device.displayHeight * 0.85)) {

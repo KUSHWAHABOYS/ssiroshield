@@ -140,8 +140,8 @@ class MessageSecurityAnalyzer(
             totalRiskScore += 20
         }
 
-        val clampedScore = totalRiskScore.coerceIn(0, 100)
         val hasCriticalRule = indicators.any { it.level == ThreatLevel.CRITICAL }
+        val clampedScore = totalRiskScore.coerceIn(if (hasCriticalRule) 70 else 0, 100)
 
         val finalLevel = when {
             hasCriticalRule || clampedScore >= 70 -> ThreatLevel.CRITICAL
