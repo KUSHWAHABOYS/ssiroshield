@@ -60,7 +60,9 @@ class MessageSecurityAnalyzer(
         val ai = aiScore(trimmed)
         if (ai != null && ai >= 0.85f && !isSafetyAdvice) {
             val alone = detectedScamTypes.isEmpty()
-            if (!alone || pressure >= 2 || (asksToAct && hasMonetaryIncentive)) {
+            // "Recharge at jio.com" is an advertisement, not a scam
+            val onlyOfficialLinks = urlReports.isNotEmpty() && !hasUnverifiedUrl
+            if (!alone || !onlyOfficialLinks && ( pressure >= 2 || (asksToAct && hasMonetaryIncentive) || (ai >= 0.97f && hasUnverifiedUrl))) {
                 indicators.add(
                     ThreatIndicator(
                         id = "AI_PATTERN_MATCH",

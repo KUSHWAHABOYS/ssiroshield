@@ -49,7 +49,7 @@ fun MessageScannerScreen(
     fun scan(text: String, save: Boolean) {
         focus.clearFocus()
         scope.launch {
-            val report = withContext(Dispatchers.Default) { Protection.messages.analyzeMessage(text) }
+            val report = withContext(Dispatchers.IO) { Protection.checkMessage(text) }
             scanResult = report
             if (save) ThreatHistoryRepository.recordMessage(report)
         }
@@ -117,7 +117,7 @@ fun MessageScannerScreen(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
                     Text(
-                        "Paste an SMS or WhatsApp message. It never leaves your phone.",
+                        "Paste an SMS or WhatsApp message. The text never leaves your phone.",
                         color = TextMuted
                     )
                 },

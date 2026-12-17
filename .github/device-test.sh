@@ -28,7 +28,10 @@ want "firewall returns by itself after an update" "ip addr" "10.111.222.1"
 sleep 5
 adb shell "cmd notification post -S bigtext -t VM-SBIBNK t1 'Dear customer your SBI account will be blocked today. Update KYC now http://sbi-kyc-update.xyz'"
 want "scam message alert" "dumpsys notification --noredact" "android.title=.*Fraud alert"
+gone() { adb shell dumpsys notification --noredact | sed -n '/Notification List/,/^  mArchive/p' | grep -q "android.title=String ($1)" && { echo "FAIL $1 is still shown" | tee -a device.log; FAILED=1; } || echo "PASS $1 was hidden" | tee -a device.log; }
+gone VM-SBIBNK
 adb shell "cmd notification post -S bigtext -t Maa t2 'Beta ghar kab aa rahe ho, khana bana diya hai'"
+sleep 4; adb shell dumpsys notification --noredact | sed -n '/Notification List/,/^  mArchive/p' | grep -q "android.title=String (Maa)" && echo "PASS ordinary message kept" | tee -a device.log || { echo "FAIL ordinary message lost" | tee -a device.log; FAILED=1; }
 adb install -r testbait/build/outputs/apk/debug/testbait-debug.apk
 want "new dangerous app alert" "dumpsys notification --noredact" "android.title=.*Dangerous app"
 adb shell dumpsys notification --noredact | grep -E "android.(title|text)=.*(alert|app|सावधान|SBI)" | sort -u | head | tee -a device.log

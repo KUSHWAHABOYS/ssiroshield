@@ -1,8 +1,10 @@
 """
 Nexus Shield AI - Local AI Model Training Pipeline
-Trains lightweight TFLite (LiteRT) models for on-device fraud detection:
-1. Hindi/English/Hinglish Scam Message Classifier
-2. URL Lexical/Structural Feature Classifier
+Trains the on-device scam-message classifier.
+
+Usage: python scripts/train_ai_engine.py DATA_DIR, where DATA_DIR holds
+  smishing.csv  dataset/final_dataset_output.csv from github.com/reportsmishing/Smishing-Dataset-IMC25 (CC-BY 4.0)
+  sms.tsv       the UCI SMS Spam Collection (CC-BY 4.0)
 """
 
 import os
@@ -10,7 +12,8 @@ import json
 import re
 import numpy as np
 import regex
-from extra_messages import EXTRA, HOLDOUT
+import bank_messages
+from extra_messages import EXTRA
 
 # Keeps Devanagari vowel signs attached; must match TextTokenizer.kt
 TOKEN_RE = regex.compile(r'[\p{L}\p{M}\p{N}_]+')
@@ -100,200 +103,94 @@ MESSAGES_DATASET = [
     ("Flight ticket booking confirmed for Delhi to Mumbai flight on 20th November", 0),
 ]
 
-ALL_MESSAGES = MESSAGES_DATASET + EXTRA
+TOKEN_SKIP = regex.compile(r'(https?://|www\.)\S+|\S+@\S+|<[^>]*>')
 
-# URL feature extraction dataset: 16 features
-# Features:
-# [url_len, domain_len, subdomain_count, is_ip, has_punycode, entropy,
-#  hyphen_count, digit_count, is_suspicious_tld, brand_in_host, brand_in_path,
-#  phish_keyword, is_shortener, has_at, path_depth, has_query]
-URLS_DATASET = [
-    # Phishing (1)
-    ("https://sbi-yono-kyc-update.xyz/login", 1),
-    ("http://185.220.101.5/sbi/login.html", 1),
-    ("https://xn--sbi-8ka.com/verification", 1),
-    ("https://login.sbi.co.in.fake-portal.top/auth", 1),
-    ("https://icicibank-security-alert.click/update", 1),
-    ("https://hdfc-netbanking-kyc-unblock.buzz/login", 1),
-    ("https://onlinesbi.verification-notice.xyz/pan", 1),
-    ("http://192.168.1.1/admin-bank", 1),
-    ("https://bit.ly/sbi-claim-reward", 1),
-    ("https://paytm-cashback-reward.top/claim", 1),
-    ("https://free-recharge-yojana.xyz/claim-now", 1),
-    ("https://bescom-bill-payment-update.top/officer", 1),
-    ("https://kbc-lottery-winner-list.click/claim", 1),
-    ("https://phonepe-refund-voucher.xyz/collect", 1),
-    ("https://parivahan-challan-pay.online/vehicle", 1),
-    ("https://aadhaar-pan-link-service.top/update", 1),
-    ("https://secure-axis-bank-login.cam/netbanking", 1),
-    ("https://qzxjvkplm987654321wrt.xyz/auth", 1),
-    ("https://yono-rewards-points.buzz/redeem", 1),
-    ("https://kotak-811-kyc-verify.rest/form", 1),
 
-    # Safe (0)
-    ("https://onlinesbi.sbi/portal/index.html", 0),
-    ("https://www.hdfcbank.com/personal/ways-to-bank", 0),
-    ("https://www.icicibank.com/personal-banking", 0),
-    ("https://www.axisbank.com/retail/accounts", 0),
-    ("https://www.kotak.com/en/home.html", 0),
-    ("https://bankofbaroda.in/personal-banking", 0),
-    ("https://www.pnbindia.in/retail.html", 0),
-    ("https://paytm.com/recharge", 0),
-    ("https://www.phonepe.com/en/", 0),
-    ("https://uidai.gov.in/en/my-aadhaar.html", 0),
-    ("https://www.incometax.gov.in/iec/foportal/", 0),
-    ("https://parivahan.gov.in/parivahan/", 0),
-    ("https://cybercrime.gov.in/", 0),
-    ("https://www.google.com/search?q=cybersecurity", 0),
-    ("https://www.amazon.in/gp/bestsellers", 0),
-    ("https://www.flipkart.com/mobiles", 0),
-    ("https://www.irctc.co.in/nget/train-search", 0),
-    ("https://whatsapp.com/download", 0),
-    ("https://youtube.com/watch?v=cybercrime", 0),
-    ("https://github.com/explore", 0),
-]
+def tokens(text):
+    """Words only: links and numbers are judged by other rules. Must match TextTokenizer.kt."""
+    clean = TOKEN_SKIP.sub(" ", text.lower())
+    return [t for t in TOKEN_RE.findall(clean) if not any(c.isdigit() for c in t)]
 
-def build_tokenizer_vocabulary(messages, max_vocab_size=800):
-    word_freq = {}
-    for text, _ in messages:
-        tokens = TOKEN_RE.findall(text.lower())
-        for token in tokens:
-            word_freq[token] = word_freq.get(token, 0) + 1
 
-    sorted_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)
-    vocab = [word for word, count in sorted_words[:max_vocab_size]]
-    word_to_id = {word: idx for idx, word in enumerate(vocab)}
-    return vocab, word_to_id
+def text_to_vector(text, word_to_id, size):
+    v = np.zeros(size, dtype=np.float32)
+    for t in tokens(text):
+        if t in word_to_id:
+            v[word_to_id[t]] = 1.0
+    return v
 
-def text_to_vector(text, word_to_id, vocab_size):
-    vector = np.zeros(vocab_size, dtype=np.float32)
-    tokens = TOKEN_RE.findall(text.lower())
-    for token in tokens:
-        if token in word_to_id:
-            vector[word_to_id[token]] = 1.0
-    return vector
 
-def extract_url_features(url):
-    clean = url.lower().replace("https://", "").replace("http://", "")
-    host = clean.split("/")[0].split("?")[0]
-    path = clean[len(host):] if len(clean) > len(host) else ""
+def load_public(data_dir):
+    """Real messages. Reports that start with the same words are copies of one scam, so a whole group
+    goes either to training or to testing. Otherwise the test would only measure memory."""
+    import pandas as pd
+    import zlib
+    d = pd.read_csv(os.path.join(data_dir, "smishing.csv"), low_memory=False)
+    d = d[d.language.isin(["English", "Hindi"]) & ~d.scam_type.isin(["wrong number", "spam"]) & d.text.notna()]
+    learn, test, seen = [], [], set()
+    for r in d.itertuples():
+        entity = "" if not isinstance(r.named_entity, str) else r.named_entity.split(",")[0].strip("[]' ")
+        words = tokens(str(r.text))
+        key = " ".join(words)
+        if len(words) < 4 or key in seen:
+            continue
+        seen.add(key)
+        is_test = zlib.crc32(" ".join(words[:4]).encode()) % 4 == 0
+        (test if is_test else learn).append(str(r.text).replace("<NAMED_ENTITY>", entity))
+    chats = [l.rstrip("\n").split("\t", 1) for l in open(os.path.join(data_dir, "sms.tsv"), encoding="utf-8")]
+    chats = list(dict.fromkeys(t for l, t in chats if l == "ham"))
+    half = len(chats) // 2
+    return learn, test, chats[:half], chats[half:]
 
-    url_len = len(url) / 100.0
-    domain_len = len(host) / 50.0
-    subdomain_count = host.count(".")
-    is_ip = 1.0 if re.match(r'^(\d{1,3}\.){3}\d{1,3}', host) else 0.0
-    has_puny = 1.0 if "xn--" in host else 0.0
 
-    # Shannon Entropy
-    freq = {}
-    for c in host:
-        freq[c] = freq.get(c, 0) + 1
-    entropy = -sum((cnt / len(host)) * np.log2(cnt / len(host)) for cnt in freq.values()) if host else 0.0
-
-    hyphens = host.count("-")
-    digits = sum(1 for c in host if c.isdigit())
-    suspicious_tld = 1.0 if any(host.endswith("." + t) for t in ["xyz", "top", "click", "buzz", "cam", "rest", "online"]) else 0.0
-
-    brands = ["sbi", "hdfc", "icici", "yono", "paytm", "phonepe", "axis", "kotak", "aadhaar"]
-    brand_in_host = 1.0 if any(b in host for b in brands) else 0.0
-    brand_in_path = 1.0 if any(b in path for b in brands) else 0.0
-
-    phish_keywords = ["kyc", "login", "update", "verify", "claim", "reward", "officer", "pan", "otp"]
-    phish_in_url = 1.0 if any(k in clean for k in phish_keywords) else 0.0
-
-    shorteners = ["bit.ly", "tinyurl.com", "t.co", "cutt.ly"]
-    is_shortener = 1.0 if any(s in host for s in shorteners) else 0.0
-    has_at = 1.0 if "@" in url else 0.0
-    path_depth = path.count("/")
-    has_query = 1.0 if "?" in url else 0.0
-
-    return np.array([
-        url_len, domain_len, subdomain_count, is_ip, has_puny, entropy,
-        hyphens, digits, suspicious_tld, brand_in_host, brand_in_path,
-        phish_in_url, is_shortener, has_at, path_depth, has_query
-    ], dtype=np.float32)
-
-def train_and_export():
+def train_and_export(data_dir):
     import tensorflow as tf
-    tf.keras.utils.set_random_seed(7)
     from tensorflow import keras
+    tf.keras.utils.set_random_seed(7)
+    assets = os.path.join("app", "src", "main", "assets")
 
-    assets_dir = os.path.join("app", "src", "main", "assets")
-    os.makedirs(assets_dir, exist_ok=True)
+    scam_learn, scam_test, chat_a, chat_b = load_public(data_dir)
+    genuine = bank_messages.fill(bank_messages.TRAIN, 1600, 1)
+    own = MESSAGES_DATASET + EXTRA
+    train = ([(t, 1, 1.0) for t in scam_learn] + [(t, 0, 2.0) for t in chat_a] +
+             [(t, 0, 3.0) for t in genuine] + [(t, y, 12.0) for t, y in own])
+    print(len(scam_learn), "reported scams,", len(chat_a), "chats,", len(genuine), "genuine notices,", len(own), "own")
 
-    print("Building vocabulary from curated dataset...")
-    vocab, word_to_id = build_tokenizer_vocabulary(ALL_MESSAGES, max_vocab_size=900)
-    vocab_size = len(vocab)
+    freq = {}
+    for t, _, w in train:
+        for k in set(tokens(t)):
+            freq[k] = freq.get(k, 0) + (5 if w == 12.0 else 1)
+    vocab = [k for k, c in sorted(freq.items(), key=lambda x: (-x[1], x[0])) if c >= 4][:4000]
+    ids = {k: i for i, k in enumerate(vocab)}
+    open(os.path.join(assets, "vocab.txt"), "w", encoding="utf-8").write("".join(k + "\n" for k in vocab))
+    vec = lambda texts: np.array([text_to_vector(t, ids, len(vocab)) for t in texts])
 
-    vocab_file = os.path.join(assets_dir, "vocab.txt")
-    with open(vocab_file, "w", encoding="utf-8") as f:
-        for word in vocab:
-            f.write(f"{word}\n")
-    print(f"Saved {vocab_size} tokens to {vocab_file}")
-
-    vec = lambda rows: np.array([text_to_vector(t, word_to_id, vocab_size) for t, _ in rows])
-    X_train = vec(ALL_MESSAGES)
-    y_train = np.array([l for _, l in ALL_MESSAGES], dtype=np.float32)
-    X_test = vec(HOLDOUT)
-    y_test = np.array([l for _, l in HOLDOUT], dtype=np.float32)
-
-    print(f"Training Message Scam Classifier on {len(X_train)} samples, testing on {len(X_test)} samples...")
-    msg_model = keras.Sequential([
-        keras.layers.Input(shape=(vocab_size,)),
-        keras.layers.Dense(32, activation='relu'),
+    reg = keras.regularizers.l2(1e-5)
+    model = keras.Sequential([
+        keras.layers.Input(shape=(len(vocab),)),
+        keras.layers.Dropout(0.2),
+        keras.layers.Dense(32, activation="relu", kernel_regularizer=reg),
         keras.layers.Dropout(0.4),
-        keras.layers.Dense(16, activation='relu'),
-        keras.layers.Dense(1, activation='sigmoid')
+        keras.layers.Dense(1, activation="sigmoid"),
     ])
-    msg_model.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
-    msg_model.fit(X_train, y_train, epochs=30, batch_size=8, verbose=0)
+    model.compile(optimizer=keras.optimizers.Adam(1e-3), loss="binary_crossentropy")
+    model.fit(vec([t for t, _, _ in train]), np.array([y for _, y, _ in train], dtype=np.float32),
+              sample_weight=np.array([w for _, _, w in train], dtype=np.float32), epochs=6, batch_size=64, verbose=0)
 
-    # Evaluate Message Model
-    msg_preds = (msg_model.predict(X_test, verbose=0) > 0.5).astype(int).flatten()
-    tp = int(np.sum((msg_preds == 1) & (y_test == 1)))
-    fp = int(np.sum((msg_preds == 1) & (y_test == 0)))
-    tn = int(np.sum((msg_preds == 0) & (y_test == 0)))
-    fn = int(np.sum((msg_preds == 0) & (y_test == 1)))
-
-    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
-    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-    f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
-    accuracy = (tp + tn) / len(y_test)
-
-    print(f"Message Classifier Metrics: Accuracy={accuracy:.4f}, Precision={precision:.4f}, Recall={recall:.4f}, F1={f1:.4f}")
-    print(f"Confusion Matrix: TP={tp}, FP={fp}, TN={tn}, FN={fn}")
-
-    # Convert Message Model to TFLite
-    converter = tf.lite.TFLiteConverter.from_keras_model(msg_model)
-    msg_tflite = converter.convert()
-    msg_tflite_path = os.path.join(assets_dir, "scam_text_classifier.tflite")
-    with open(msg_tflite_path, "wb") as f:
-        f.write(msg_tflite)
-    print(f"Exported TFLite message classifier ({len(msg_tflite)} bytes) to {msg_tflite_path}")
-
-    # Save comprehensive evaluation report
+    def rate(texts):
+        return round(float(np.mean(model.predict(vec(texts), verbose=0).flatten() >= 0.85)), 4)
     report = {
-        "model_version": "2.0.0",
-        "runtime": "TensorFlow Lite / LiteRT FlatBuffer",
-        "message_classifier": {
-            "vocabulary_size": vocab_size,
-            "test_samples": len(y_test),
-            "accuracy": round(float(accuracy), 4),
-            "precision": round(float(precision), 4),
-            "recall": round(float(recall), 4),
-            "f1_score": round(float(f1), 4),
-            "true_positives": tp,
-            "false_positives": fp,
-            "true_negatives": tn,
-            "false_negatives": fn,
-            "tflite_size_bytes": len(msg_tflite)
-        },
+        "model_version": "3.0.0",
+        "threshold": 0.85,
+        "unseen_scams_caught": [rate(scam_test), len(scam_test)],
+        "unseen_chats_wrongly_flagged": [rate(chat_b), len(chat_b)],
+        "unseen_genuine_notices_wrongly_flagged": [rate(bank_messages.fill(bank_messages.TEST, 600, 2)), 600],
     }
+    print(report)
+    json.dump(report, open(os.path.join(assets, "ai_evaluation_report.json"), "w"), indent=2)
+    open(os.path.join(assets, "scam_text_classifier.tflite"), "wb").write(tf.lite.TFLiteConverter.from_keras_model(model).convert())
 
-    report_path = os.path.join(assets_dir, "ai_evaluation_report.json")
-    with open(report_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2)
-    print(f"Saved evaluation report to {report_path}")
 
 if __name__ == "__main__":
-    train_and_export()
+    import sys
+    train_and_export(sys.argv[1])

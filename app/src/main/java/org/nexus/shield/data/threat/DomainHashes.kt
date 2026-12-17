@@ -39,8 +39,9 @@ class DomainHashes private constructor(private val sorted: LongArray) {
             var values = LongArray(450_000)
             var n = 0
             input.bufferedReader().forEachLine { raw ->
-                val line = raw.trim().lowercase(java.util.Locale.ROOT)
-                if (line.contains('.') && !line.startsWith("#")) {
+                // Plain lists hold "site"; hosts files hold "0.0.0.0 site"
+                val line = raw.substringBefore('#').trim().lowercase(java.util.Locale.ROOT).substringAfterLast(' ')
+                if (line.contains('.') && line != "0.0.0.0") {
                     if (n == values.size) values = values.copyOf(n + n / 2)
                     values[n++] = hash(line)
                 }

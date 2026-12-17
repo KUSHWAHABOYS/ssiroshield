@@ -3,7 +3,6 @@ package org.nexus.shield.core.util
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.regex.Pattern
-import kotlin.math.ln
 
 object SecurityUtils {
 
@@ -43,25 +42,6 @@ object SecurityUtils {
     }
 
     /**
-     * Calculates the Shannon Entropy of a string.
-     * High entropy in domains often indicates algorithmic generation (DGA) or obfuscation.
-     */
-    fun calculateShannonEntropy(input: String): Double {
-        if (input.isEmpty()) return 0.0
-        val freqMap = mutableMapOf<Char, Int>()
-        for (c in input) {
-            freqMap[c] = (freqMap[c] ?: 0) + 1
-        }
-        val len = input.length.toDouble()
-        var entropy = 0.0
-        for ((_, count) in freqMap) {
-            val p = count / len
-            entropy -= p * (ln(p) / ln(2.0))
-        }
-        return entropy
-    }
-
-    /**
      * Detects homoglyphic characters in a domain.
      * Returns true if non-ASCII characters that resemble Latin letters are detected.
      */
@@ -80,6 +60,19 @@ object SecurityUtils {
         }
 
         return if (hasSpoof) Pair(true, decoded.toString()) else Pair(false, null)
+    }
+
+    /**
+     * True when a name mixes scripts or uses accents so that it can pass for an English name,
+     * such as "sbі.co.in" with a Cyrillic letter. Names fully in another script are not flagged.
+     */
+    fun looksLikeLatin(host: String): Boolean = host.lowercase(Locale.ROOT).split('.').any { label ->
+        val foreign = label.filter { it.code > 127 }
+        if (foreign.isEmpty()) return@any false
+        val hasLatin = label.any { it in 'a'..'z' }
+        val isLatinWithAccents = foreign.all { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
+        val allConfusable = foreign.all { HOMOGLYPH_MAP.containsKey(it) }
+        (hasLatin && (allConfusable || isLatinWithAccents)) || (allConfusable && foreign.length == label.length)
     }
 
     fun extractUrls(text: String): List<String> {

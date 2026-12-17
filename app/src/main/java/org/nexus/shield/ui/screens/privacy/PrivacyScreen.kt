@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import org.nexus.shield.core.model.PrivacyAuditItem
 import org.nexus.shield.core.model.ThreatLevel
 import org.nexus.shield.domain.engine.privacy.PrivacyGuardAnalyzer
+import org.nexus.shield.service.notification.NotificationScamListener
 import org.nexus.shield.ui.components.CyberCard
 import org.nexus.shield.ui.components.open
 import androidx.core.app.NotificationManagerCompat
@@ -103,6 +104,18 @@ fun PrivacyScreen(
                 fontSize = 12.sp,
                 color = TextSecondary
             )
+            if (listenerOn) Row(verticalAlignment = Alignment.CenterVertically) {
+                var hide by remember { mutableStateOf(NotificationScamListener.hideScams) }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Hide scam notifications", fontSize = 13.sp, color = TextPrimary)
+                    Text("You see our warning instead. The message itself stays in the chat.", fontSize = 11.sp, color = TextSecondary)
+                }
+                Switch(
+                    checked = hide,
+                    onCheckedChange = { hide = it; NotificationScamListener.hideScams = it },
+                    colors = SwitchDefaults.colors(checkedThumbColor = CyberBackground, checkedTrackColor = ThreatSafe)
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(

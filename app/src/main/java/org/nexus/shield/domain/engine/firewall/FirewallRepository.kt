@@ -10,11 +10,6 @@ import org.nexus.shield.core.model.FirewallLogEntry
 import org.nexus.shield.core.util.SecurityUtils
 import java.util.concurrent.atomic.AtomicLong
 
-enum class FirewallFailMode {
-    FAIL_OPEN,  // If the chosen DNS server does not answer, try a backup server
-    FAIL_CLOSED // If the chosen DNS server does not answer, refuse the lookup
-}
-
 object FirewallRepository {
 
     private var prefs: SharedPreferences? = null
@@ -30,10 +25,10 @@ object FirewallRepository {
     val allowlist: StateFlow<Set<String>> = _allowlist.asStateFlow()
 
     @Volatile
-    var failMode: FirewallFailMode = FirewallFailMode.FAIL_OPEN
+    var blockAds: Boolean = true
         set(value) {
             field = value
-            prefs?.edit()?.putString("fail_mode", value.name)?.apply()
+            prefs?.edit()?.putBoolean("block_ads", value)?.apply()
         }
 
     @Volatile
@@ -55,9 +50,8 @@ object FirewallRepository {
         val p = context.getSharedPreferences("firewall", Context.MODE_PRIVATE)
         _blocklist.value = p.getStringSet("block", emptySet())!!.toSet()
         _allowlist.value = p.getStringSet("allow", emptySet())!!.toSet()
-        failMode = if (p.getString("fail_mode", "") == FirewallFailMode.FAIL_CLOSED.name)
-            FirewallFailMode.FAIL_CLOSED else FirewallFailMode.FAIL_OPEN
-        upstreamDnsServer = p.getString("dns", "9.9.9.9") ?: "9.9.9.9"
+        blockAds = p.getBoolean("block_ads", true)
+        upstreamDnsServer = p.getString("dns", null).takeIf { ip -> SafeDns.FILTERING.any { it.ip == ip } } ?: SafeDns.QUAD9.ip
         keepOn = p.getBoolean("keep_on", false)
         prefs = p
     }

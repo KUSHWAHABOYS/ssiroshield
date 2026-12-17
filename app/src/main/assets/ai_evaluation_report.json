@@ -1,17 +1,16 @@
 {
-  "model_version": "2.0.0",
-  "runtime": "TensorFlow Lite / LiteRT FlatBuffer",
-  "message_classifier": {
-    "vocabulary_size": 881,
-    "test_samples": 27,
-    "accuracy": 1.0,
-    "precision": 1.0,
-    "recall": 1.0,
-    "f1_score": 1.0,
-    "true_positives": 12,
-    "false_positives": 0,
-    "true_negatives": 15,
-    "false_negatives": 0,
-    "tflite_size_bytes": 117172
-  }
+  "model_version": "3.0.0",
+  "threshold": 0.85,
+  "unseen_scams_caught": [
+    0.9247,
+    3202
+  ],
+  "unseen_chats_wrongly_flagged": [
+    0.0062,
+    2259
+  ],
+  "unseen_genuine_notices_wrongly_flagged": [
+    0.135,
+    600
+  ]
 }

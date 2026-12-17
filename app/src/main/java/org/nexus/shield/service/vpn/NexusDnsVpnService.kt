@@ -23,18 +23,11 @@ import org.nexus.shield.R
 import org.nexus.shield.core.Protection
 import org.nexus.shield.data.repository.ProtectionStats
 import org.nexus.shield.domain.engine.firewall.DnsPacket
-import org.nexus.shield.domain.engine.firewall.FirewallFailMode
 import org.nexus.shield.domain.engine.firewall.FirewallRepository
-import java.io.DataInputStream
-import java.io.DataOutputStream
+import org.nexus.shield.domain.engine.firewall.SafeDns
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -50,7 +43,6 @@ class NexusDnsVpnService : VpnService() {
         // The DNS address must differ from the tunnel's own address, or Android never sends lookups into the tunnel
         private const val TUNNEL_ADDRESS = "10.111.222.1"
         private const val DNS_ADDRESS = "10.111.222.2"
-        private val BACKUP_DNS = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
 
         private val _isVpnRunning = MutableStateFlow(false)
         val isVpnRunning: StateFlow<Boolean> = _isVpnRunning.asStateFlow()
@@ -180,67 +172,34 @@ class NexusDnsVpnService : VpnService() {
 
     private fun handle(t: Tunnel, query: DnsPacket.Query) {
         val domain = query.domain
-        val userBlocked = FirewallRepository.isUserBlocked(domain)
-        val blocked = !FirewallRepository.isUserAllowed(domain) && (userBlocked || Protection.threats.isMalicious(domain))
-        if (blocked) {
-            FirewallRepository.addLog(domain, true, if (userBlocked) "Blocked by your rule" else "Known phishing site")
+        val blockedAs = when {
+            FirewallRepository.isUserAllowed(domain) -> null
+            FirewallRepository.isUserBlocked(domain) -> "Blocked by your rule"
+            domain == "use-application-dns.net" -> "Keeps Firefox on this firewall"
+            Protection.threats.isMalicious(domain) -> "Known phishing site"
+            FirewallRepository.blockAds && Protection.threats.isAd(domain) -> "Ad or tracker"
+            else -> null
+        }
+        if (blockedAs != null) {
+            FirewallRepository.addLog(domain, true, blockedAs)
             ProtectionStats.onDomainBlocked()
             t.send(DnsPacket.nxDomain(query))
             return
         }
-        val answer = resolve(query.dns)
-        if (answer != null) {
-            FirewallRepository.addLog(domain, false, "Allowed")
-            t.send(DnsPacket.reply(query, answer))
-        } else {
+        val answer = SafeDns.resolve(query.dns, FirewallRepository.upstreamDnsServer)
+        if (answer == null) {
             FirewallRepository.addLog(domain, false, "No answer from DNS server")
             t.send(DnsPacket.servFail(query))
+            return
         }
+        if (answer.blockedBy != null) {
+            FirewallRepository.addLog(domain, true, "Harmful site (${answer.blockedBy})")
+            ProtectionStats.onDomainBlocked()
+        } else {
+            FirewallRepository.addLog(domain, false, "Allowed")
+        }
+        t.send(DnsPacket.reply(query, answer.dns))
     }
-
-    private fun resolve(question: ByteArray): ByteArray? {
-        val chosen = FirewallRepository.upstreamDnsServer
-        val servers = if (FirewallRepository.failMode == FirewallFailMode.FAIL_OPEN)
-            listOf(chosen) + BACKUP_DNS.filter { it != chosen } else listOf(chosen, chosen)
-        for (server in servers) {
-            try {
-                val address = InetAddress.getByName(server)
-                val answer = askUdp(question, address)
-                // "Truncated" means the full answer needs TCP
-                return if (answer[2].toInt() and 0x02 != 0) {
-                    try { askTcp(question, address) } catch (e: IOException) { answer }
-                } else answer
-            } catch (e: IOException) {
-                // Try the next server
-            }
-        }
-        return null
-    }
-
-    private fun askUdp(question: ByteArray, server: InetAddress): ByteArray =
-        DatagramSocket().use { socket ->
-            protect(socket) // send outside the tunnel
-            socket.soTimeout = 2000
-            socket.connect(server, 53)
-            socket.send(DatagramPacket(question, question.size))
-            val reply = DatagramPacket(ByteArray(4096), 4096)
-            do {
-                socket.receive(reply)
-            } while (reply.length < 12 || reply.data[0] != question[0] || reply.data[1] != question[1])
-            reply.data.copyOf(reply.length)
-        }
-
-    private fun askTcp(question: ByteArray, server: InetAddress): ByteArray =
-        Socket().use { socket ->
-            protect(socket)
-            socket.soTimeout = 3000
-            socket.connect(InetSocketAddress(server, 53), 3000)
-            val output = DataOutputStream(socket.getOutputStream())
-            output.write(byteArrayOf((question.size shr 8).toByte(), question.size.toByte()) + question)
-            output.flush()
-            val input = DataInputStream(socket.getInputStream())
-            ByteArray(input.readUnsignedShort()).also { input.readFully(it) }
-        }
 
     private fun createNotificationChannel() {
         run {
@@ -270,7 +229,7 @@ class NexusDnsVpnService : VpnService() {
 
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setContentTitle("Firewall is on")
-            .setContentText("Phishing sites are being blocked")
+            .setContentText("Fake sites and ads are being blocked")
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentIntent(pendingIntent)
             .addAction(0, "Turn off", stopIntent)

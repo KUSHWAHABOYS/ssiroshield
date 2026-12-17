@@ -4,6 +4,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.nexus.shield.core.model.ThreatLevel
+import org.nexus.shield.domain.engine.firewall.SafeDns
+import org.nexus.shield.domain.engine.url.LiveLinkChecker
 import org.nexus.shield.domain.engine.url.UrlSecurityAnalyzer
 
 class UrlSecurityAnalyzerTest {
@@ -75,13 +77,6 @@ class UrlSecurityAnalyzerTest {
     }
 
     @Test
-    fun testHighEntropyDgaDomain() {
-        val report = analyzer.analyzeUrl("https://qzxjvkplm987654321wrt.com")
-        assertTrue(report.entropyScore > 3.8)
-        assertTrue(report.indicators.any { it.id == "HIGH_ENTROPY_DGA" })
-    }
-
-    @Test
     fun testLegitimateBankingDomainIsNotFlagged() {
         val report = analyzer.analyzeUrl("https://onlinesbi.sbi")
         assertEquals(ThreatLevel.SAFE, report.threatLevel)
@@ -117,5 +112,26 @@ class UrlSecurityAnalyzerTest {
             "https://timesofindia.indiatimes.com/business/sbi-profit-rises/1", "https://taxis.com", "https://bobsled.org",
             "https://www.drishtiias.com/hindi/daily-updates", "https://archive.org/details/in.ernet.dli.2015.12345"
         )) assertTrue(url, analyzer.analyzeUrl(url).riskScore < 20)
+    }
+
+    @Test
+    fun namesInOtherScriptsAreNotSpoofs() {
+        for (url in listOf("https://xn--72c9abeds9a9cwam0ah8s6d7a.com", "https://xn--80aapampemcchfmo7a3c9ehj.xn--p1ai", "https://यूपी.भारत"))
+            assertFalse(url, analyzer.analyzeUrl(url).hasPunycode)
+    }
+
+    @Test
+    fun liveCheckFindsNewSitesAndOpensShortLinks() {
+        val live = LiveLinkChecker(
+            analyzer,
+            lookUp = { if (it == "brand-new-scam.com") SafeDns.Verdict.Harmful(listOf("Quad9")) else SafeDns.Verdict.NotListed },
+            expand = { if (it == "https://bit.ly/a") "https://t.co/b" else "https://brand-new-scam.com/login" }
+        )
+        assertEquals(ThreatLevel.CRITICAL, live.check("brand-new-scam.com/x").threatLevel)
+        assertEquals(ThreatLevel.CRITICAL, live.check("bit.ly/a").threatLevel)
+        assertEquals(ThreatLevel.UNKNOWN, live.check("https://some-small-shop.com").threatLevel)
+        assertEquals(ThreatLevel.SAFE, live.check("https://sbi.bank.in").threatLevel)
+        val offline = LiveLinkChecker(analyzer, lookUp = { SafeDns.Verdict.Offline })
+        assertTrue(offline.check("https://some-small-shop.com").finalVerdict.contains("No internet"))
     }
 }

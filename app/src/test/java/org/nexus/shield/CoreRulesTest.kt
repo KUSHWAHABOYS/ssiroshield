@@ -11,6 +11,7 @@ import org.nexus.shield.domain.engine.apk.ApkInspector
 import org.nexus.shield.domain.engine.apk.AppFacts
 import org.nexus.shield.domain.engine.apk.AppRiskRules
 import org.nexus.shield.domain.engine.firewall.DnsPacket
+import org.nexus.shield.domain.engine.firewall.SafeDns
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -132,5 +133,24 @@ class CoreRulesTest {
         assertTrue(list.keys.all { it.matches(Regex("h:([0-9a-f]{40}|[0-9a-f]{64})|c:[0-9a-f]{40}|p:.+")) })
         // The fingerprint of an empty file must never count as malware
         assertFalse("h:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" in list)
+    }
+
+    @Test
+    fun hostsFilesAreRead() {
+        val list = DomainHashes.fromText("# x\n127.0.0.1 localhost\n0.0.0.0 0.0.0.0\n0.0.0.0 ads.example.com # note\n".byteInputStream())
+        assertEquals(1, list.size)
+        assertTrue("ads.example.com" in list)
+    }
+
+    @Test
+    fun blockedAnswersAreRecognised() {
+        val q = SafeDns.question("evil.example.com")
+        fun answer(rcode: Int, authority: Int) = q.copyOf().also { it[2] = 0x81.toByte(); it[3] = rcode.toByte(); it[9] = authority.toByte() }
+        assertTrue(SafeDns.isBlocked(SafeDns.QUAD9, answer(3, 0)))
+        assertFalse("Simply does not exist", SafeDns.isBlocked(SafeDns.QUAD9, answer(3, 1)))
+        fun address(vararg ip: Int) = answer(0, 0).also { it[7] = 1 } +
+            byteArrayOf(0xC0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4) + ip.map { it.toByte() }
+        assertTrue(SafeDns.isBlocked(SafeDns.CLOUDFLARE, address(0, 0, 0, 0)))
+        assertFalse(SafeDns.isBlocked(SafeDns.CLOUDFLARE, address(93, 184, 1, 1)))
     }
 }

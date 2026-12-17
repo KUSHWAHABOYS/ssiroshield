@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.nexus.shield.core.model.FirewallLogEntry
-import org.nexus.shield.domain.engine.firewall.FirewallFailMode
 import org.nexus.shield.domain.engine.firewall.FirewallRepository
 import org.nexus.shield.service.vpn.NexusDnsVpnService
 import org.nexus.shield.ui.components.CyberCard
@@ -40,7 +39,7 @@ fun FirewallScreen(
     val allowlist by FirewallRepository.allowlist.collectAsState()
 
     var domainToBlockInput by remember { mutableStateOf("") }
-    var selectedFailMode by remember { mutableStateOf(FirewallRepository.failMode) }
+    var blockAds by remember { mutableStateOf(FirewallRepository.blockAds) }
 
     val vpnLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -91,14 +90,14 @@ fun FirewallScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "PHISHING FIREWALL",
+                    text = "FIREWALL",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Blocks known fake sites in every app",
+                    text = "Blocks fake sites and ads in every app",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -152,31 +151,21 @@ fun FirewallScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "If DNS server fails:",
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = selectedFailMode == FirewallFailMode.FAIL_OPEN,
-                        onClick = {
-                            selectedFailMode = FirewallFailMode.FAIL_OPEN
-                            FirewallRepository.failMode = FirewallFailMode.FAIL_OPEN
-                        },
-                        colors = chipColors(),
-                        label = { Text("Use backup", fontSize = 11.sp) }
-                    )
-                    FilterChip(
-                        selected = selectedFailMode == FirewallFailMode.FAIL_CLOSED,
-                        onClick = {
-                            selectedFailMode = FirewallFailMode.FAIL_CLOSED
-                            FirewallRepository.failMode = FirewallFailMode.FAIL_CLOSED
-                        },
-                        colors = chipColors(),
-                        label = { Text("Stop", fontSize = 11.sp) }
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Block ads and trackers", fontSize = 13.sp, color = TextPrimary)
+                    Text("Ads inside YouTube are not blocked. If a site breaks, allow it below.", fontSize = 11.sp, color = TextSecondary)
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = blockAds,
+                    onCheckedChange = { blockAds = it; FirewallRepository.blockAds = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = CyberBackground,
+                        checkedTrackColor = ThreatSafe,
+                        uncheckedThumbColor = TextMuted,
+                        uncheckedTrackColor = CyberSurfaceVariant
+                    )
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -321,11 +310,3 @@ private fun LogItemCard(entry: FirewallLogEntry) {
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun chipColors() = FilterChipDefaults.filterChipColors(
-    labelColor = TextSecondary,
-    selectedContainerColor = CyberCyan.copy(alpha = 0.2f),
-    selectedLabelColor = CyberCyan
-)

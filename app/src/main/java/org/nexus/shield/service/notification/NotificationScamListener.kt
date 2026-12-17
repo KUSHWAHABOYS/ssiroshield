@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -27,6 +29,17 @@ class NotificationScamListener : NotificationListenerService() {
     }
 
     companion object {
+        private var prefs: SharedPreferences? = null
+
+        fun init(context: Context) {
+            prefs = context.getSharedPreferences("listener", Context.MODE_PRIVATE)
+        }
+
+        /** Replace a scam message's notification with this app's warning. */
+        var hideScams: Boolean
+            get() = prefs?.getBoolean("hide", true) ?: true
+            set(value) { prefs?.edit()?.putBoolean("hide", value)?.apply() }
+
         private const val ALERT_CHANNEL_ID = "nexus_scam_alerts"
         private val MESSAGE_APPS = setOf(
             "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "com.truecaller",
@@ -63,9 +76,11 @@ class NotificationScamListener : NotificationListenerService() {
 
         worker.execute {
             if (seen.put(key, true) == null) {
-                val report = Protection.messages.analyzeMessage(text)
+                val report = Protection.checkMessage(text)
                 if (report.threatLevel == ThreatLevel.CRITICAL || report.threatLevel == ThreatLevel.HIGH) {
                     ThreatHistoryRepository.recordMessage(report, sender)
+                    // Our own alert takes its place. A group keeps its notification, since it may hold other people's messages.
+                    if (hideScams && !extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)) cancelNotification(sbn.key)
                     postScamWarning(sender, key.hashCode(), report.detectedScamTypes.firstOrNull())
                 }
             }

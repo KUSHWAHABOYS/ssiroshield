@@ -45,6 +45,7 @@ fun LinkScannerScreen(
 
     var urlInput by rememberSaveable { mutableStateOf(initialUrl ?: "") }
     var scanResult by remember { mutableStateOf<UrlAnalysisReport?>(null) }
+    var isChecking by remember { mutableStateOf(false) }
     var sharedHandled by rememberSaveable { mutableStateOf(false) }
 
     fun scan(text: String, save: Boolean) {
@@ -52,7 +53,9 @@ fun LinkScannerScreen(
         scope.launch {
             // If a whole message was pasted, check the link inside it
             val link = SecurityUtils.extractUrls(text).firstOrNull() ?: text.trim()
-            val report = withContext(Dispatchers.Default) { Protection.links.analyzeUrl(link) }
+            isChecking = true
+            val report = withContext(Dispatchers.IO) { Protection.liveLinks.check(link) }
+            isChecking = false
             scanResult = report
             if (save) ThreatHistoryRepository.recordLink(report)
         }
@@ -95,7 +98,7 @@ fun LinkScannerScreen(
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
-                    text = "Checks a link before you open it",
+                    text = "Live check with Quad9 and Cloudflare",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -149,12 +152,12 @@ fun LinkScannerScreen(
                     .height(48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
                 shape = RoundedCornerShape(10.dp),
-                enabled = urlInput.isNotBlank()
+                enabled = urlInput.isNotBlank() && !isChecking
             ) {
                 Icon(Icons.Default.Search, contentDescription = null, tint = CyberBackground)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "CHECK LINK",
+                    text = if (isChecking) "CHECKING…" else "CHECK LINK",
                     color = CyberBackground,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace

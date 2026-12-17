@@ -161,7 +161,7 @@ fun DashboardScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = CyberBorder)
-            StatusRow("Phishing firewall", firewallOn, onNavigateToFirewall)
+            StatusRow("Firewall: fake sites and ads", firewallOn, onNavigateToFirewall)
             StatusRow("WhatsApp / SMS fraud alerts", listenerOn, onNavigateToPrivacy)
             StatusRow("Warnings allowed to show", notificationsOn) {
                 if (Build.VERSION.SDK_INT >= 33 && !askedOnce) {
@@ -262,8 +262,8 @@ fun DashboardScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         ModuleActionRow(
-            title = "Phishing Firewall",
-            subtitle = "Block known fake sites in every app",
+            title = "Firewall",
+            subtitle = "Block fake sites and ads in every app",
             icon = Icons.Default.VpnLock,
             onClick = onNavigateToFirewall
         )

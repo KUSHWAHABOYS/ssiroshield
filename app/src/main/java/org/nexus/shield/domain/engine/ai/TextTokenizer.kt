@@ -16,6 +16,9 @@ class TextTokenizer(
     companion object {
         private val WORD_PATTERN = Pattern.compile("""[\p{L}\p{M}\p{N}_]+""") // must match scripts/train_ai_engine.py
 
+        /** Links, addresses and numbers are judged by other rules. */
+        private val SKIP = Regex("""(https?://|www\.)\S+|\S+@\S+|<[^>]*>""")
+
         fun loadFromAssets(context: Context, filename: String = "vocab.txt"): TextTokenizer {
             return try {
                 val inputStream = context.assets.open(filename)
@@ -32,10 +35,11 @@ class TextTokenizer(
 
     fun encodeToVector(text: String): FloatArray {
         val vector = FloatArray(vocabSize)
-        val lower = text.lowercase(Locale.ROOT)
+        val lower = SKIP.replace(text.lowercase(Locale.ROOT), " ")
         val matcher = WORD_PATTERN.matcher(lower)
         while (matcher.find()) {
             val token = matcher.group()
+            if (token.any { it.isDigit() }) continue
             val id = wordToId[token]
             if (id != null && id < vocabSize) {
                 vector[id] = 1.0f

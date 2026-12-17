@@ -102,6 +102,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             InfoRow("Phishing sites in list", status?.let { "%,d".format(it.domainCount) } ?: "…")
+            InfoRow("Ad and tracker sites", status?.let { "%,d".format(it.adCount) } ?: "…")
             InfoRow("Malware and spyware records", malwareCount?.let { "%,d".format(it) } ?: "…")
             InfoRow("List date", status?.let { dateFormat.format(Date(it.updatedAt)) } ?: "…", status?.isStale == true)
             InfoRow("AI model", when (aiReady) { true -> "Working"; false -> "Not available"; null -> "…" }, aiReady == false)
@@ -125,11 +126,11 @@ fun SettingsScreen(
             ) {
                 Icon(Icons.Default.Sync, contentDescription = null, tint = CyberCyan)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isUpdating) "Updating…" else "Update lists (11 MB)", fontSize = 13.sp, color = TextPrimary)
+                Text(if (isUpdating) "Updating…" else "Update lists (14 MB)", fontSize = 13.sp, color = TextPrimary)
             }
             updateMessage?.let { Text(it, fontSize = 12.sp, color = TextSecondary) }
             Spacer(modifier = Modifier.height(6.dp))
-            Text("Sources: Phishing.Database (MIT), ESET malware-ioc (BSD), Echap stalkerware-indicators (CC-BY 4.0). Refreshed weekly on Wi-Fi.", fontSize = 11.sp, color = TextSecondary)
+            Text("Sources: Phishing.Database (MIT), StevenBlack hosts (MIT), CrUX top list (CC-BY-SA 4.0), ESET malware-ioc (BSD), Echap stalkerware-indicators (CC-BY 4.0). Refreshed weekly on Wi-Fi.", fontSize = 11.sp, color = TextSecondary)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -153,7 +154,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Quad9 (9.9.9.9)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Also blocks harmful sites itself", fontSize = 11.sp, color = TextMuted)
+                        Text("Recommended. Blocks new harmful sites", fontSize = 11.sp, color = TextMuted)
                     }
                     RadioButton(
                         selected = selectedDns == "9.9.9.9",
@@ -171,14 +172,14 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Cloudflare (1.1.1.1)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text("Fast and private", fontSize = 11.sp, color = TextMuted)
+                        Text("Cloudflare Security (1.1.1.2)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text("Fast, and blocks harmful sites too", fontSize = 11.sp, color = TextMuted)
                     }
                     RadioButton(
-                        selected = selectedDns == "1.1.1.1",
+                        selected = selectedDns == "1.1.1.2",
                         onClick = {
-                            selectedDns = "1.1.1.1"
-                            FirewallRepository.upstreamDnsServer = "1.1.1.1"
+                            selectedDns = "1.1.1.2"
+                            FirewallRepository.upstreamDnsServer = "1.1.1.2"
                         },
                         colors = RadioButtonDefaults.colors(selectedColor = CyberCyan)
                     )
@@ -203,7 +204,8 @@ fun SettingsScreen(
             Text(
                 text = "• No app can catch every fraud. If money is involved, check with your bank first.\n" +
                         "• No app can detect all malware. New malware may not be on any list yet, so keep Google Play Protect on and do not install APK files sent in messages.\n" +
-                        "• Messages are checked on this phone and never uploaded.",
+                        "• Message text is checked on this phone and never uploaded. For links, only the site name is sent to Quad9 and Cloudflare.\n" +
+                        "• It cannot delete or block a message inside WhatsApp.",
                 fontSize = 11.sp,
                 color = TextMuted,
                 lineHeight = 17.sp

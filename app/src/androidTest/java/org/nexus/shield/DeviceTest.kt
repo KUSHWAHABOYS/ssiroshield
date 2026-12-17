@@ -53,6 +53,7 @@ class DeviceTest {
         assertTrue(Protection.ai.scoreMessage("कल की क्लास में सिंधु घाटी पढ़ेंगे")!! < 0.5f)
         assertTrue(Protection.threats.getFeedStatus().domainCount > 300_000)
         assertTrue(Protection.malware.size > 3000)
+        assertTrue(Protection.threats.getFeedStatus().adCount > 50_000)
         assertNotNull(Protection.malware.byPackage("com.thetruth"))
         assertFalse(Protection.threats.isMalicious("docs.google.com"))
         // The same samples as the unit test, now with Android's own regex engine
@@ -70,7 +71,7 @@ class DeviceTest {
         device.pressBack(); tap("Message Scanner"); tap("Fake KYC"); shot("03_message")
         device.pressBack(); tap("App & APK Scanner")
         device.wait(Until.hasObject(By.text("From an app store")), 5000); shot("04_apps")
-        device.pressBack(); tap("Phishing Firewall"); shot("05_firewall")
+        device.pressBack(); tap("Firewall"); shot("05_firewall")
         device.pressBack(); tap("Privacy Check"); shot("06_privacy")
         device.pressBack(); tap("FRAUD? CALL 1930"); shot("07_emergency")
         device.pressBack(); open()
@@ -103,6 +104,12 @@ class DeviceTest {
                 InetAddress.getByName("www.example.org")
                 fail("Blocked site was found")
             } catch (expected: UnknownHostException) { }
+            // An ad server, and the public test site that Quad9 blocks
+            for (host in listOf("ad.doubleclick.net", "isitblocked.org")) try {
+                InetAddress.getByName(host)
+                fail("$host was not blocked")
+            } catch (expected: UnknownHostException) { }
+            assertTrue(FirewallRepository.logs.value.toString(), FirewallRepository.logs.value.any { it.queriedDomain == "isitblocked.org" && "Quad9" in it.reason })
             assertTrue(FirewallRepository.logs.value.any { it.isBlocked && it.queriedDomain == "www.example.org" })
             assertTrue(FirewallRepository.logs.value.any { !it.isBlocked && it.queriedDomain == "example.com" })
         } finally {

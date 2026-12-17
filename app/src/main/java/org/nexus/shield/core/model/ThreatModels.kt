@@ -46,7 +46,6 @@ data class UrlAnalysisReport(
     val isIpHost: Boolean,
     val hasPunycode: Boolean,
     val decodedPunycode: String?,
-    val entropyScore: Double,
     val subdomainCount: Int,
     val suspiciousTld: String?,
     val matchedPhishingKeywords: List<String>,

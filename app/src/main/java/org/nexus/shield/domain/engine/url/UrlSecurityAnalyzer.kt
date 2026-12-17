@@ -45,7 +45,9 @@ class UrlSecurityAnalyzer(
             "storage.googleapis.com", "firebasestorage.googleapis.com", "dweb.link", "ipfs.io",
             "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "r2.dev", "vercel.app", "netlify.app",
             "github.io", "weebly.com", "wixsite.com", "blogspot.com", "wordpress.com", "glitch.me",
-            "notion.site", "000webhostapp.com", "linktr.ee", "amazonaws.com", "cloudfront.net"
+            "notion.site", "gitbook.io", "surge.sh", "square.site", "craftum.io", "webflow.io", "framer.app",
+            "carrd.co", "onrender.com", "herokuapp.com", "replit.app", "azurewebsites.net", "web.core.windows.net",
+            "myshopify.com", "godaddysites.com", "mystrikingly.com", "wixstudio.com", "lovable.app", "000webhostapp.com", "linktr.ee", "amazonaws.com", "cloudfront.net"
         )
 
         val DEFAULT_TRUSTED_DOMAINS = setOf(
@@ -53,7 +55,9 @@ class UrlSecurityAnalyzer(
             "bank.in", "gov.in", "nic.in",
             "npci.org.in", "bhimupi.org.in", "rbi.org.in", "pnb.co.in", "unionbankofindia.co.in", "fastag.org",
             "airtel.in", "jio.com", "myntra.com", "facebook.com", "instagram.com", "wikipedia.org",
-            "github.com", "x.com", "telegram.org",
+            "github.com", "x.com", "telegram.org", "icicidirect.com", "icicilombard.com", "iciciprulife.com",
+            "icicisecurities.com", "hdfclife.com", "hdfcergo.com", "hdfcsec.com", "hdfcfund.com", "sbicard.com",
+            "sbilife.co.in", "sbimf.com", "axismf.com", "axisdirect.in", "kotaksecurities.com", "kotakneo.com", "mahadiscom.in", "irctctourism.com", "adanielectricity.com", "paytmmoney.com", "paytm.me", "irctc.com",
             "google.com", "google.co.in", "sbi.co.in", "onlinesbi.sbi", "hdfcbank.com",
             "icicibank.com", "axisbank.com", "kotak.com", "bankofbaroda.in", "pnbindia.in",
             "canarabank.com", "paytm.com", "phonepe.com", "uidai.gov.in", "incometax.gov.in",
@@ -63,8 +67,15 @@ class UrlSecurityAnalyzer(
 
         private val IP_PATTERN = Regex("""^(\d{1,3}\.){3}\d{1,3}(:\d+)?$""")
 
+        /** Famous names that scammers copy worldwide. They count only beside another sign, such as free hosting. */
+        private val WORLD_BRANDS = listOf(
+            "facebook", "instagram", "whatsapp", "netflix", "microsoft", "office365", "outlook", "paypal", "coinbase",
+            "metamask", "binance", "telegram", "roblox", "steam", "apple", "icloud", "amazon", "gmail", "dhl", "fedex", "usps", "ledger"
+        )
+        private val LOGIN_WORDS = Regex("login|signin|sign-in|verify|secure|support|wallet|account|recover|unlock|billing|helpdesk")
+
         /** These words are short enough to appear inside unrelated names ("bobsled", "taxis"). */
-        private val SHORT_BRANDS = setOf("sbi", "pnb", "bob", "axis", "bhim", "gpay", "yono")
+        private val SHORT_BRANDS = setOf("sbi", "pnb", "bob", "axis", "bhim", "gpay", "yono", "kotak")
 
         fun isSharedHost(host: String) = SecurityUtils.matchesDomain(host, SHARED_HOSTS)
 
@@ -139,9 +150,8 @@ class UrlSecurityAnalyzer(
         }
 
         // 3. Punycode & Homoglyph Spoofing Detection
-        // A fully Indian-language name (for example one ending in .भारत) is normal, not a spoof
-        val isIndicName = decodedIdn != null && decodedIdn.all { it in '\u0900'..'\u0DFF' || it.isDigit() || it in ".-\u200c\u200d" }
-        val isLookalike = (hasPunycodePrefix && !isIndicName) || hasHomoglyph
+        // A name written fully in Hindi, Thai or another script is normal, not a spoof
+        val isLookalike = SecurityUtils.looksLikeLatin(decodedIdn ?: hostLower)
         if (isLookalike) {
             val detail = if (hasPunycodePrefix) "Punycode decoded: $decodedIdn" else "Homoglyph detected: $homoglyphDecoded"
             indicators.add(
@@ -173,7 +183,11 @@ class UrlSecurityAnalyzer(
 
         // 5. Brand Impersonation in Host, Subdomain, or Path
         val fullUrlLower = normalizedUrl.lowercase(Locale.ROOT)
-        val brandsInHost = TARGETED_BRANDS_INDIA.filter { mentions(hostLower, it) }
+        val isCheapTld = asciiHostLower.substringAfterLast('.') in SUSPICIOUS_TLDS
+        val worldBrands = WORLD_BRANDS.filter { hostLower.contains(it) }.takeIf {
+            isSharedHost(hostLower) || isCheapTld || ('-' in hostLower && LOGIN_WORDS.containsMatchIn(hostLower))
+        }.orEmpty()
+        val brandsInHost = worldBrands + TARGETED_BRANDS_INDIA.filter { mentions(hostLower, it) }
         val pathLower = fullUrlLower.substringAfter("://").let { if ('/' in it) it.substringAfter('/') else "" }
         val matchedBrands = brandsInHost.ifEmpty { TARGETED_BRANDS_INDIA.filter { mentions(pathLower, it) } }
 
@@ -241,22 +255,6 @@ class UrlSecurityAnalyzer(
                 )
             )
             riskScore += 30
-        }
-
-        // 7. Shannon Entropy of Domain String
-        val mainDomainPart = asciiHostLower.substringBeforeLast(".")
-        val entropy = SecurityUtils.calculateShannonEntropy(mainDomainPart)
-        if (!isTrustedExactOrSubdomain && !isShared && !hasPunycodePrefix && !isIpHost && entropy > 3.8 && mainDomainPart.length > 12 && mainDomainPart.count { it.isDigit() } >= 4) {
-            indicators.add(
-                ThreatIndicator(
-                    id = "HIGH_ENTROPY_DGA",
-                    title = "Algorithmic / Obfuscated Domain",
-                    description = "Domain name exhibits abnormally high character entropy (${"%.2f".format(entropy)}), characteristic of automated Domain Generation Algorithms (DGA).",
-                    level = ThreatLevel.WARNING,
-                    technicalDetail = "Entropy: ${"%.2f".format(entropy)}"
-                )
-            )
-            riskScore += 25
         }
 
         // 8. Phishing Keywords in URL Path & Query
@@ -328,7 +326,6 @@ class UrlSecurityAnalyzer(
             isIpHost = isIpHost,
             hasPunycode = isLookalike,
             decodedPunycode = decodedIdn ?: homoglyphDecoded,
-            entropyScore = entropy,
             subdomainCount = subdomainCount,
             suspiciousTld = if (isSuspiciousTld) tldCandidate else null,
             matchedPhishingKeywords = matchedKeywords,
