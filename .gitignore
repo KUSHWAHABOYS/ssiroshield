@@ -7,3 +7,5 @@ android-sdk
 *.apk
 __pycache__/
 .idea/
+signing-key/
+_to_delete/
