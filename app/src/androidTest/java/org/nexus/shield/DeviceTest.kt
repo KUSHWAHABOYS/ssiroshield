@@ -33,14 +33,18 @@ class DeviceTest {
 
     private fun tap(text: String) {
         val target = By.text(text)
-        repeat(6) { attempt ->
-            try {
-                val found = device.wait(Until.findObject(target), 2500)
-                if (found != null && (attempt > 2 || found.visibleCenter.y < device.displayHeight * 0.85)) { found.click(); return }
-            } catch (redrawn: StaleObjectException) {
-                return@repeat // the screen refreshed in between, so look again
+        repeat(12) { attempt ->
+            device.waitForIdle()
+            Thread.sleep(500)
+            // Find again each time: a refreshed screen makes an earlier find useless
+            val spot = try { device.findObject(target)?.visibleCenter } catch (redrawn: StaleObjectException) { null }
+            if (spot != null && (attempt > 5 || spot.y < device.displayHeight * 0.85)) {
+                device.click(spot.x, spot.y)
+                return
             }
-            device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
+            if (attempt % 2 == 1) device.swipe(
+                device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20
+            )
         }
         shot("missing_$text".replace(Regex("[^A-Za-z_]"), "_"))
         fail("Not on screen: $text")
